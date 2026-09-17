@@ -32,6 +32,11 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
+  otlp/jaeger:
+    # Envío de traces a Jaeger
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
   otlphttp/loki:
     # Loki recibe logs OTLP por HTTP en /otlp.
     endpoint: http://loki:3100/otlp
@@ -52,4 +57,7 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp/tempo]
+      exporters:
+        - otlp/tempo
+        - otlp/jaeger
+    

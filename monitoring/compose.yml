@@ -129,6 +129,24 @@ services:
     networks:
       - monitor
 
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+    container_name: jaeger
+    restart: unless-stopped
+    cpus: "0.50"
+    mem_limit: 512m
+    mem_reservation: 256m
+
+    ports:
+      - "${JAEGER_UI_PORT:-16686}:16686"
+
+    expose:
+      - "4317"
+      - "4318"
+
+    networks:
+      - monitor
+
 networks:
   monitor:
     name: monitoring
