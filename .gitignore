@@ -6,3 +6,4 @@ aws/.env
 grafana-data/*
 influxdb2-data/*
 volumes-loki/*
+mongodb4/mongodb-keyfile

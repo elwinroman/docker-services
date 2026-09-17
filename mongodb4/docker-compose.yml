@@ -5,11 +5,19 @@ services:
       dockerfile: Dockerfile
     image: mongodb:4.4.14-local
     container_name: ${MONGODB_CONTAINER_NAME}
+    command:
+      - mongod
+      - --replSet
+      - losandesRSCert
+      - --keyFile
+      - /etc/mongodb-keyfile
+      - --bind_ip_all
     ports:
       - "${MONGODB_PORT}:27017"
     volumes:
       - mongodb_data:/data/db
       - mongodb_config:/data/configdb
+      - ./mongodb-keyfile:/etc/mongodb-keyfile:ro
     env_file:
       - .env
     environment:
