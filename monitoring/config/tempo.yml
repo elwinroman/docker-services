@@ -23,7 +23,18 @@ storage:
     local:
       path: /var/tempo/traces
 
-compactor:
+# Tempo 3.x eliminó el bloque `compactor` de Tempo 2.x: la compactación y la
+# retención ahora las ejecutan backend_scheduler y backend_worker.
+# No se fija storage.trace.block.version: en Tempo 3.1 el valor por defecto es
+# vParquet5 y los bloques vParquet4 existentes siguen siendo legibles.
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        # Retención de traces: 168h = 7 días (antes en compactor.compaction).
+        block_retention: ${TEMPO_TRACE_RETENTION}
+
+backend_worker:
   compaction:
-    # Retención de traces: 168h = 7 días.
+    # Misma retención, aplicada por el worker al ejecutar los jobs de retención.
     block_retention: ${TEMPO_TRACE_RETENTION}

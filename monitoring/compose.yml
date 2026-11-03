@@ -1,6 +1,6 @@
 services:
   grafana:
-    image: grafana/grafana-oss:12.0.2
+    image: grafana/grafana:13.3.0
     container_name: grafana
     restart: unless-stopped
     cpus: "0.50"
@@ -27,7 +27,7 @@ services:
       - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
 
   loki:
-    image: grafana/loki:3.6.7
+    image: grafana/loki:3.7.9
     container_name: loki
     restart: unless-stopped
     cpus: "1.00"
@@ -48,7 +48,7 @@ services:
       - monitor
 
   prometheus:
-    image: prom/prometheus:v3.4.2
+    image: prom/prometheus:v3.15.1
     container_name: prometheus
     restart: unless-stopped
     cpus: "1.00"
@@ -70,7 +70,7 @@ services:
       - monitor
 
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.117.1
+    image: victoriametrics/victoria-metrics:v1.155.0
     container_name: victoriametrics
     restart: unless-stopped
     cpus: "1.00"
@@ -88,7 +88,7 @@ services:
       - monitor
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.128.0
+    image: otel/opentelemetry-collector-contrib:0.164.0
     container_name: otel-collector
     restart: unless-stopped
     cpus: "0.50"
@@ -108,7 +108,7 @@ services:
       - monitor
 
   tempo:
-    image: grafana/tempo:2.8.1
+    image: grafana/tempo:3.1.1
     container_name: tempo
     restart: unless-stopped
     cpus: "0.50"
@@ -130,7 +130,7 @@ services:
       - monitor
 
   jaeger:
-    image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.22.0
     container_name: jaeger
     restart: unless-stopped
     cpus: "0.50"

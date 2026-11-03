@@ -25,19 +25,20 @@ exporters:
     endpoint: 0.0.0.0:9464
     # Convierte resource attributes OTEL (service.name, deployment.environment, etc.)
     # en labels Prometheus para poder consultar por aplicación/ambiente en Grafana.
-    resource_to_telemetry_conversion:
-      enabled: true
-  otlp/tempo:
+    # Sustituye a resource_to_telemetry_conversion (deprecado; lo advierte 0.164).
+    resource_constant_labels:
+      included: ["*"]
+  otlp_grpc/tempo:
     # Envío de traces a Tempo dentro de la red Docker.
     endpoint: tempo:4317
     tls:
       insecure: true
-  otlp/jaeger:
+  otlp_grpc/jaeger:
     # Envío de traces a Jaeger
     endpoint: jaeger:4317
     tls:
       insecure: true
-  otlphttp/loki:
+  otlp_http/loki:
     # Loki recibe logs OTLP por HTTP en /otlp.
     endpoint: http://loki:3100/otlp
 
@@ -47,7 +48,7 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/loki]
+      exporters: [otlp_http/loki]
     # Apps -> OTLP -> Collector -> endpoint Prometheus :9464 -> Prometheus scrape.
     metrics:
       receivers: [otlp]
@@ -58,6 +59,6 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters:
-        - otlp/tempo
-        - otlp/jaeger
+        - otlp_grpc/tempo
+        - otlp_grpc/jaeger
     
