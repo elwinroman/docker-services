@@ -1,0 +1,15 @@
+# Aprovisiona los dashboards desde archivos: el repositorio es la fuente de verdad.
+# Cada subcarpeta de abajo se convierte en una carpeta de Grafana.
+apiVersion: 1
+
+providers:
+  - name: observabilidad
+    orgId: 1
+    folder: ''
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: true
