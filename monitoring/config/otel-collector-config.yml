@@ -14,9 +14,10 @@ receivers:
 processors:
   memory_limiter:
     check_interval: 5s
-    # 160 + 32 = 192 MiB, por debajo de los 256m de mem_limit en compose.yml.
-    limit_mib: 160
-    spike_limit_mib: 32
+    # Porcentajes del límite del contenedor, no MiB fijos: el Collector lee el cgroup
+    # y se ajusta solo si cambia mem_limit en compose.yml (256m -> tope de 192 MiB).
+    limit_percentage: 75
+    spike_limit_percentage: 20
   batch:
     timeout: 5s
     send_batch_size: 1024
