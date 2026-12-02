@@ -1,0 +1,45 @@
+# Métricas de contenedores y de la máquina anfitriona. DESHABILITADO.
+#
+# No lo carga el compose: el collector arranca solo con el núcleo. Este perfil
+# pertenece al despliegue con Docker y solo a él: `docker_stats` necesita el
+# socket de Docker y `hostmetrics` necesita /proc y /sys del host.
+#
+# Para activarlo, en compose.yml (servicio otel-collector) descomenta:
+#   - el montaje ./config/otel-collector-host.yml
+#   - los montajes /var/run/docker.sock y /:/hostfs
+#   - user: "0:0"
+#   - el segundo --config
+#
+# En otro entorno (Kubernetes, por ejemplo) se reemplaza por un perfil propio
+# con `kubeletstats` y hostPath; el núcleo en otel-collector-config.yml no cambia.
+#
+# Se combina con el núcleo al arrancar:
+#   --config=config.yaml --config=host.yml
+
+receivers:
+  # Métricas por contenedor. Exige el socket de Docker y correr como root (compose.yml).
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+    timeout: 15s
+
+  # Métricas de la máquina anfitriona. Ver README -> Decisiones de diseño -> métricas de host.
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 30s
+    scrapers:
+      cpu:
+      memory:
+      disk:
+      filesystem:
+      network:
+      load:
+
+service:
+  pipelines:
+    # Host y contenedores: no pasan por la reparación de contadores porque no se
+    # reinician con la aplicación.
+    metrics/host:
+      receivers: [docker_stats, hostmetrics]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]

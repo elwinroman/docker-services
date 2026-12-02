@@ -1,3 +1,8 @@
+# Núcleo del collector: recibe telemetría de las aplicaciones y la distribuye.
+#
+# Portable a propósito: aquí no debe haber nada que dependa del host donde corre.
+# Las métricas de contenedor y de máquina viven aparte, en otel-collector-host.yml.
+
 receivers:
   otlp:
     protocols:
@@ -5,24 +10,6 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
-
-  # Métricas por contenedor. Exige el socket de Docker y correr como root (compose.yml).
-  docker_stats:
-    endpoint: unix:///var/run/docker.sock
-    collection_interval: 30s
-    timeout: 15s
-
-  # Métricas de la máquina anfitriona. Ver README -> Decisiones de diseño -> métricas de host.
-  hostmetrics:
-    root_path: /hostfs
-    collection_interval: 30s
-    scrapers:
-      cpu:
-      memory:
-      disk:
-      filesystem:
-      network:
-      load:
 
 processors:
   memory_limiter:
@@ -96,11 +83,6 @@ service:
     metrics/apps:
       receivers: [otlp]
       processors: [memory_limiter, transform/metricas, cumulative_to_delta, delta_to_cumulative, batch]
-      exporters: [prometheus]
-    # Host y contenedores: no se tocan, no se reinician.
-    metrics/host:
-      receivers: [docker_stats, hostmetrics]
-      processors: [memory_limiter, batch]
       exporters: [prometheus]
     # Apps -> OTLP -> Tempo.
     traces:

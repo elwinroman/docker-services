@@ -104,13 +104,18 @@ services:
     expose:
       - "9464"
     volumes:
+      # Núcleo del collector: telemetría de las aplicaciones. Portable.
       - ./config/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
-      # docker_stats lee el socket; hostmetrics lee /proc y /sys del host.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /:/hostfs:ro
-    # Necesario para leer el socket de Docker sin depender del grupo del host.
-    user: "0:0"
-    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+      # Perfil de métricas de host: deshabilitado. Para activarlo, descomenta este
+      # montaje, los dos siguientes y el segundo --config, y vuelve a poner user: "0:0".
+      # - ./config/otel-collector-host.yml:/etc/otelcol-contrib/host.yaml:ro
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+      # - /:/hostfs:ro
+    # Necesario solo para leer el socket de Docker (perfil de host).
+    # user: "0:0"
+    command:
+      - "--config=/etc/otelcol-contrib/config.yaml"
+      # - "--config=/etc/otelcol-contrib/host.yaml"
     depends_on:
       - tempo
     networks:
