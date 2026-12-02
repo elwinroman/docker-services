@@ -187,7 +187,7 @@ Variables principales:
 La imagen de Grafana se fija directamente en `compose.yml`:
 
 ```yaml
-image: grafana/grafana-oss:12.0.2
+image: grafana/grafana:13.3.0
 ```
 
 Persistencia:
@@ -244,7 +244,7 @@ LOKI_MAX_QUERY_LOOKBACK=2160h
 La imagen de Loki se fija directamente en `compose.yml`:
 
 ```yaml
-image: grafana/loki:3.6.7
+image: grafana/loki:3.7.9
 ```
 
 ### Prometheus
@@ -262,7 +262,8 @@ Parámetros principales:
 | --- | --- | --- |
 | `scrape_interval` | `15s` | Cada cuánto recolecta métricas. |
 | `evaluation_interval` | `15s` | Cada cuánto evalúa reglas/alertas. |
-| `PROMETHEUS_RETENTION` | `15d` | Retención local de métricas. |
+| `PROMETHEUS_RETENTION` | `180d` | Retención local de métricas. |
+| `PROMETHEUS_RETENTION_SIZE` | `40GB` | Tope de tamaño del TSDB local. |
 
 Persistencia:
 
@@ -293,7 +294,7 @@ http://localhost:9090/targets
 La imagen de Prometheus se fija directamente en `compose.yml`:
 
 ```yaml
-image: prom/prometheus:v3.4.2
+image: prom/prometheus:v3.15.1
 ```
 
 ### VictoriaMetrics
@@ -334,7 +335,7 @@ Uso recomendado:
 La imagen de VictoriaMetrics se fija directamente en `compose.yml`:
 
 ```yaml
-image: victoriametrics/victoria-metrics:v1.117.1
+image: victoriametrics/victoria-metrics:v1.155.0
 ```
 
 ### OpenTelemetry Collector
@@ -351,7 +352,8 @@ El Collector recibe datos OTLP desde las aplicaciones y los reenvía:
 | Pipeline | Entrada | Salida |
 | --- | --- | --- |
 | `logs` | OTLP gRPC/HTTP | Loki `http://loki:3100/otlp` |
-| `metrics` | OTLP gRPC/HTTP | Prometheus exporter `:9464` |
+| `metrics/apps` | OTLP gRPC/HTTP | Prometheus exporter `:9464` |
+| `metrics/host` | `docker_stats`, `hostmetrics` | Prometheus exporter `:9464` |
 | `traces` | OTLP gRPC/HTTP | Tempo `tempo:4317` |
 
 Puertos:
@@ -368,21 +370,27 @@ Procesadores:
 | --- | --- |
 | `memory_limiter` | Evita que el Collector exceda la memoria asignada. |
 | `batch` | Agrupa datos para reducir overhead. |
+| `transform/metricas` | Borra la identidad de instancia en métricas (ver [Cardinalidad](#cardinalidad-en-escritorio)). |
+| `cumulative_to_delta` | Convierte los acumulados que se reinician en incrementos. |
+| `delta_to_cumulative` | Reconstruye el acumulado estable dentro del Collector. |
 
 La API no debe enviar datos directamente a Loki, Prometheus, VictoriaMetrics o Tempo. Debe enviar OTLP al Collector:
 
 ```txt
 App -> otel-collector:4318
-  ├─ logs    -> loki:3100/otlp
-  ├─ metrics -> otel-collector:9464 -> prometheus
-  └─ traces  -> tempo:4317
+  ├─ logs         -> loki:3100/otlp
+  ├─ metrics/apps -> reparación de contadores -> otel-collector:9464 -> prometheus
+  ├─ metrics/host -> otel-collector:9464 -> prometheus
+  └─ traces       -> tempo:4317
 ```
 
 La imagen del Collector se fija directamente en `compose.yml`:
 
 ```yaml
-image: otel/opentelemetry-collector-contrib:0.128.0
+image: otel/opentelemetry-collector-contrib:0.164.0
 ```
+
+Jaeger está retirado como segundo destino de trazas. El servicio queda comentado en `compose.yml` y el exportador en `config/otel-collector-config.yml`, listos para reactivar si hiciera falta duplicar trazas fuera de Tempo.
 
 ### Tempo
 
@@ -412,8 +420,41 @@ tempo-data:/var/tempo
 La imagen de Tempo se fija directamente en `compose.yml`:
 
 ```yaml
-image: grafana/tempo:2.8.1
+image: grafana/tempo:3.1.1
 ```
+
+## Decisiones de diseño
+
+Esta sección explica el *por qué* de las partes del Collector que parecen redundantes. Los comentarios en `config/otel-collector-config.yml` solo apuntan aquí: el detalle de diseño vive en un único lugar.
+
+### Cardinalidad en escritorio
+
+CoreBank se ejecuta en el equipo de cada usuario. Cualquier etiqueta que identifique a la máquina convierte cada métrica en una serie por PC: 194 procedimientos con 20 cortes ya son 4.200 series con una sola máquina, y 250 equipos multiplican ese volumen por 250.
+
+Por eso hay dos piezas que parecen duplicadas y no lo son:
+
+- `transform/metricas` borra `service.instance.id` solo en métricas. El exportador de Prometheus deriva siempre los labels reservados `job` e `instance` desde `service.name` y `service.instance.id`, sin importar `resource_constant_labels`: sin este paso, el GUID de cada arranque de cada PC entra como label `instance`.
+- `resource_constant_labels` enumera las etiquetas una por una en lugar de usar `"*"`. Con `"*"` también entraban `service.instance.id` y `host.name`.
+
+Trazas y logs conservan ambas etiquetas, que es donde sirve saber en qué equipo ocurrió algo. **Si agregas una etiqueta de identidad por máquina a las métricas, la corrección se pierde.**
+
+### Contadores que se reinician
+
+La aplicación de escritorio arranca en cero cada vez, así que su acumulado baja y el gráfico miente: parece que la actividad se derrumbó cuando en realidad el proceso se reinició.
+
+El pipeline `metrics/apps` lo repara en dos pasos:
+
+1. `cumulative_to_delta` convierte los acumulados en incrementos, usando el `start_time` para detectar el reinicio. La lista de métricas es explícita porque `match_type: strict` no admite comodines; solo incluye las familias que emite CoreBank, para no gastar entradas de `max_streams`, y los gauge (memoria, conexiones activas) nunca entran porque no son acumulados.
+2. `delta_to_cumulative` vuelve a sumar esos incrementos en un acumulado estable que ya no depende de la vida del proceso.
+
+Ese acumulado vive en el Collector, no en la aplicación, con `max_stale: 168h`: un escritorio puede pasar horas o días cerrado, y un `max_stale` corto descartaría el total entre sesiones.
+
+### Métricas de host
+
+El pipeline `metrics/host` no pasa por la reparación de contadores: ni `docker_stats` ni `hostmetrics` se reinician con la aplicación.
+
+- `docker_stats` lee CPU, memoria, red y disco por contenedor desde el socket de Docker. Requiere el montaje `/var/run/docker.sock` y correr como root (`user: "0:0"` en `compose.yml`) para leerlo sin depender del grupo del host.
+- `hostmetrics` lee `/proc` y `/sys` desde `/hostfs`. En Docker Desktop eso refleja la VM de Linux, no el Windows anfitrión: los valores de disco y red no son los del equipo real.
 
 ## Conectar un Proyecto Docker
 
@@ -528,8 +569,8 @@ docker compose down
 | Servicio | CPU | Memoria |
 | --- | --- | --- |
 | Grafana | `0.50` | `512m` |
-| Loki | `1.00` | `1g` |
-| Prometheus | `1.00` | `1g` |
-| VictoriaMetrics | `1.00` | `1g` |
-| OTel Collector | `0.50` | `256m` |
-| Tempo | `0.50` | `512m` |
+| Loki | `0.50` | `384m` |
+| Prometheus | `0.50` | `512m` |
+| VictoriaMetrics | `0.50` | `384m` |
+| OTel Collector | `0.25` | `256m` |
+| Tempo | `0.50` | `384m` |
