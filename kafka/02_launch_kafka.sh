@@ -1,3 +1,3 @@
 #!/bin/bash
 
-docker compose up kafka -d
+docker compose up -d
