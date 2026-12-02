@@ -1,64 +1,112 @@
 receivers:
   otlp:
     protocols:
-      # Entrada OTLP gRPC. Útil para SDKs o agentes que prefieren gRPC.
       grpc:
         endpoint: 0.0.0.0:4317
-      # Entrada OTLP HTTP. Recomendado para apps Node por simplicidad.
       http:
         endpoint: 0.0.0.0:4318
 
+  # Métricas por contenedor. Exige el socket de Docker y correr como root (compose.yml).
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+    timeout: 15s
+
+  # Métricas de la máquina anfitriona. Ver README -> Decisiones de diseño -> métricas de host.
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 30s
+    scrapers:
+      cpu:
+      memory:
+      disk:
+      filesystem:
+      network:
+      load:
+
 processors:
   memory_limiter:
-    # Protege el collector para no exceder el límite del contenedor.
     check_interval: 5s
-    limit_mib: 192
-    spike_limit_mib: 64
+    # 160 + 32 = 192 MiB, por debajo de los 256m de mem_limit en compose.yml.
+    limit_mib: 160
+    spike_limit_mib: 32
   batch:
-    # Agrupa datos antes de exportar para reducir overhead.
     timeout: 5s
     send_batch_size: 1024
+  # Borra la identidad de instancia solo en métricas: Prometheus deriva el label
+  # instance de service.instance.id y agrega una serie por PC. Trazas y logs la conservan.
+  # Cuánto pesa y por qué: README -> Decisiones de diseño -> cardinalidad.
+  transform/metricas:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - delete_key(attributes, "service.instance.id")
+
+  # Repara los contadores que se reinician con el proceso de escritorio, en dos pasos:
+  # acumulado -> incrementos -> acumulado estable que vive en el collector.
+  # Explicación y efecto en los gráficos: README -> Decisiones de diseño -> contadores.
+  cumulative_to_delta:
+    include:
+      match_type: strict
+      metrics:
+        - core.data_access.sp.duration
+        - db.client.operation.duration
+        # Una por una: strict no admite comodines, y solo se listan las familias que emite
+        # CoreBank para no gastar entradas de max_streams. Los gauge nunca entran.
+        - core.ui_event.count
+  delta_to_cumulative:
+    # El acumulado vive aquí, no en la aplicación: un escritorio puede estar días cerrado
+    # y un max_stale corto descartaría el total entre sesiones.
+    max_stale: 168h
+    max_streams: 5000
 
 exporters:
   prometheus:
-    # Endpoint que Prometheus scrapea para leer métricas recibidas por OTLP.
+    # Prometheus scrapea aquí las métricas recibidas por OTLP.
     endpoint: 0.0.0.0:9464
-    # Convierte resource attributes OTEL (service.name, deployment.environment, etc.)
-    # en labels Prometheus para poder consultar por aplicación/ambiente en Grafana.
-    # Sustituye a resource_to_telemetry_conversion (deprecado; lo advierte 0.164).
+    # Lista explícita a propósito: con "*" también entraban etiquetas de identidad por
+    # máquina y el volumen de series se multiplicaba por cada PC.
+    # Detalle y números: README -> Decisiones de diseño -> cardinalidad.
+    # Sustituye a resource_to_telemetry_conversion, deprecado en 0.164.
     resource_constant_labels:
-      included: ["*"]
+      included:
+        - "service.name"
+        - "service.version"
+        - "deployment.environment*"
   otlp_grpc/tempo:
-    # Envío de traces a Tempo dentro de la red Docker.
     endpoint: tempo:4317
     tls:
       insecure: true
-  otlp_grpc/jaeger:
-    # Envío de traces a Jaeger
-    endpoint: jaeger:4317
-    tls:
-      insecure: true
+  # otlp_grpc/jaeger:   # jaeger: descomentar junto con el servicio del compose
+  #   endpoint: jaeger:4317
+  #   tls:
+  #     insecure: true
   otlp_http/loki:
-    # Loki recibe logs OTLP por HTTP en /otlp.
     endpoint: http://loki:3100/otlp
 
 service:
   pipelines:
-    # Apps -> OTLP -> Collector -> Loki.
+    # Apps -> OTLP -> Loki.
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [otlp_http/loki]
-    # Apps -> OTLP -> Collector -> endpoint Prometheus :9464 -> Prometheus scrape.
-    metrics:
+    # Apps -> OTLP -> reparación de contadores -> endpoint :9464 -> Prometheus scrape.
+    metrics/apps:
       receivers: [otlp]
+      processors: [memory_limiter, transform/metricas, cumulative_to_delta, delta_to_cumulative, batch]
+      exporters: [prometheus]
+    # Host y contenedores: no se tocan, no se reinician.
+    metrics/host:
+      receivers: [docker_stats, hostmetrics]
       processors: [memory_limiter, batch]
       exporters: [prometheus]
-    # Apps -> OTLP -> Collector -> Tempo.
+    # Apps -> OTLP -> Tempo.
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters:
         - otlp_grpc/tempo
-        - otlp_grpc/jaeger
+        # - otlp_grpc/jaeger   # jaeger: duplicaba trazas fuera de Tempo
     
