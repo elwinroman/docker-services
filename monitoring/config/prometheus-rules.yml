@@ -1,0 +1,79 @@
+# Reglas de alerta del stack de monitoreo.
+#
+# Se cargan con `rule_files` desde prometheus.yml y se recargan en caliente:
+#   curl -X POST http://localhost:9090/-/reload
+#
+# Criterio de admisión de una regla aquí: la métrica debe existir en ESTE
+# despliegue y su tipo debe admitir la expresión. Verificado el 2026-12-03:
+#
+#   - Los contadores de la telemetría propia NO llevan sufijo `_total`.
+#   - `otelcol_deltatocumulative_streams_*`, `otelcol_exporter_queue_*` y
+#     `otelcol_process_memory_rss` son gauges: no admiten `rate()`.
+#   - `otelcol_process_cpu_seconds` es counter.
+#   - `otelcol_deltatocumulative_streams_max_stale` es un valor de configuración
+#     (la duración de max_stale, 604800 s), NO un contador de descartes: un
+#     `delta()` sobre él vale siempre 0. No se usa para alertar.
+#   - `otelcol_receiver_*` y `otelcol_exporter_sent_*` solo existen cuando hay
+#     tráfico OTLP. Se quitaron las reglas que dependían de ellas
+#     (`receiver_refused_metric_points`, `exporter_send_failed_metric_points`):
+#     en un collector en reposo no existen y la alerta no puede dispararse.
+
+groups:
+  - name: otel-collector
+    rules:
+      # El collector deja de responder al scrape. La más importante: si esto
+      # falla, todas las demás callan y nadie se entera.
+      - alert: CollectorSinScrape
+        expr: up{job="otel-collector-self"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "El collector no responde a Prometheus"
+          description: "up{job=otel-collector-self} lleva 2 minutos en 0. Revisa `docker logs otel-collector`."
+
+      # El acumulador de contadores se está llenando. Gauges, comparación directa.
+      # Al llegar al 100 % los streams nuevos se descartan sin marca.
+      - alert: AcumuladorCercaDelTope
+        expr: otelcol_deltatocumulative_streams_tracked / otelcol_deltatocumulative_streams_limit > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El acumulador de contadores supera el 80 % de su límite"
+          description: "streams_tracked al {{ $value | humanizePercentage }} de max_streams. Recorta etiquetas o sube max_streams; el desborde no avisa."
+
+      # La cola de salida se llena: el cuello está aguas abajo (Tempo o Loki).
+      # Escalar el collector aquí no arregla nada.
+      - alert: ColaDeSalidaLlena
+        expr: otelcol_exporter_queue_size / otelcol_exporter_queue_capacity > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cola de exportación al {{ $value | humanizePercentage }}"
+          description: "El destino no absorbe el ritmo. Mira Tempo o Loki antes de tocar el collector."
+
+      # CPU pegada al techo del contenedor. El techo es `cpus: "0.25"` en
+      # compose.yml: si lo cambias, actualiza el umbral. No distingue uso legítimo
+      # de estrangulamiento; para eso hace falta cgroup (cfs_throttled).
+      - alert: CollectorCpuEnElTecho
+        expr: rate(otelcol_process_cpu_seconds[5m]) > 0.22
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El collector lleva 15 min con la CPU al tope (0,25)"
+          description: "Haz la prueba A/B subiendo cpus a 0.5 y compara latencia interna y cola. Si nada mejora, el cuello no era CPU."
+
+      # Memoria del proceso frente al límite del contenedor (256m). Umbral en
+      # 235 MiB: el collector en reposo ya ronda los 197 MiB de RSS, así que un
+      # umbral de 200 dispararía sin motivo.
+      - alert: CollectorMemoriaAlta
+        expr: otelcol_process_memory_rss > 235 * 1024 * 1024
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El collector usa más de 235 MiB de RSS (límite 256m)"
+          description: "Quedan menos de 21 MiB antes del OOM. El tope del memory_limiter (75 %) ya está por debajo del RSS observado en reposo: sube mem_limit a 384m o 512m."

@@ -66,6 +66,7 @@ services:
       - "${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus-rules.yml:/etc/prometheus/rules.yml:ro
       - prometheus-data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -107,6 +108,9 @@ services:
       - "${OTEL_HTTP_PORT:-4318}:4318"
     expose:
       - "9464"
+      # Telemetría propia del collector, que Prometheus scrapea como
+      # otel-collector-self. Es la única fuente de las métricas otelcol_*.
+      - "8888"
     volumes:
       # Núcleo del collector: telemetría de las aplicaciones. Portable.
       - ./config/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro

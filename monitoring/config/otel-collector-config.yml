@@ -74,6 +74,19 @@ exporters:
     endpoint: http://loki:3100/otlp
 
 service:
+  # Telemetría propia del collector, en :8888. Sin esto no existe ninguna métrica
+  # otelcol_* y el panel del collector se dibuja vacío.
+  # `level: detailed` habilita las métricas por componente; las familias de receiver
+  # y exporter solo aparecen cuando hay tráfico OTLP, no en reposo.
+  telemetry:
+    metrics:
+      level: detailed
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
   pipelines:
     # Apps -> OTLP -> Loki.
     logs:

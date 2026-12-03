@@ -71,6 +71,8 @@ El detalle que importa de `04_reset_metrics.sh`: además de borrar los volúmene
 | OTLP gRPC | `localhost:4317` |
 | OTLP HTTP | `http://localhost:4318` |
 
+Esos son los valores por defecto. El puerto real lo decide `.env`: si define `GRAFANA_PORT`, por ejemplo `3000`, ese manda sobre el `4000` del compose. Antes de guardar una URL, confirma con `docker compose config`.
+
 Loki, Tempo y el endpoint de métricas del Collector no publican puerto al host: solo son alcanzables dentro de la red Docker, en `http://loki:3100`, `http://tempo:3200` y `http://otel-collector:9464`.
 
 ## Grafana y datasources
@@ -120,7 +122,9 @@ Se define en `compose.yml` y `config/loki-config.yml`, y persiste en `loki-data:
 
 ### Prometheus
 
-Se define en `compose.yml` y `config/prometheus.yml`, y persiste en `prometheus-data:/prometheus`. Scrapea cada 15 segundos y evalúa reglas cada 15 segundos. Retiene 180 días con un tope de 40 GB en disco (`PROMETHEUS_RETENTION` y `PROMETHEUS_RETENTION_SIZE`). Los targets configurados son los propios servicios: `prometheus:9090`, `otel-collector:9464`, `loki:3100`, `tempo:3200` y `victoriametrics:8428`. Además replica todas las muestras a VictoriaMetrics por `remote_write` en `http://victoriametrics:8428/api/v1/write`, y el estado de los targets se consulta en `http://localhost:9090/targets`.
+Se define en `compose.yml` y `config/prometheus.yml`, y persiste en `prometheus-data:/prometheus`. Scrapea cada 15 segundos y evalúa reglas cada 15 segundos. Retiene 180 días con un tope de 40 GB en disco (`PROMETHEUS_RETENTION` y `PROMETHEUS_RETENTION_SIZE`). Los targets configurados son los propios servicios: `prometheus:9090`, `otel-collector:9464` (datos del pipeline), `otel-collector:8888` (telemetría del propio collector), `loki:3100`, `tempo:3200` y `victoriametrics:8428`. Además replica todas las muestras a VictoriaMetrics por `remote_write` en `http://victoriametrics:8428/api/v1/write`, y el estado de los targets se consulta en `http://localhost:9090/targets`.
+
+Las alertas viven en `config/prometheus-rules.yml` y se cargan con `rule_files`; se editan sin tocar `prometheus.yml` y se recargan en caliente con `curl -X POST http://localhost:9090/-/reload`, porque el servicio arranca con `--web.enable-lifecycle`. Son cinco y cubren lo que hoy se puede medir de verdad en el collector: scrape caído, acumulador cerca del tope, cola de salida llena, CPU al techo y RSS alto. La cabecera del archivo documenta qué métricas se descartaron y por qué.
 
 ### VictoriaMetrics
 
@@ -147,6 +151,10 @@ App -> otel-collector:4318
   ├─ metrics/apps -> reparación de contadores -> otel-collector:9464 -> prometheus
   └─ traces       -> tempo:4317
 ```
+
+El Collector publica además su propia telemetría en `:8888` (`service.telemetry` con `level: detailed`), y Prometheus la scrapea como job `otel-collector-self`. Es la única fuente de las métricas `otelcol_*`, y sin ella el panel del collector se dibuja vacío. Las que más importan para dimensionar: `otelcol_deltatocumulative_streams_tracked` frente a `..._streams_limit` (cuánto ocupa el acumulador), `otelcol_exporter_queue_size` frente a `..._capacity` (presión de salida), y `otelcol_process_cpu_seconds` junto con `otelcol_process_memory_rss` (consumo real).
+
+Tres precisiones que cuestan caro si se ignoran. `otelcol_deltatocumulative_streams_max_stale` **no** cuenta descartes: es la duración configurada de `max_stale` (604800 s), así que un `delta()` sobre ella vale siempre cero. Los contadores de esta telemetría **no llevan sufijo `_total`**, a diferencia de lo que asume `plataforma-collector.json`: de sus ocho métricas, cinco no existen con ese nombre (`otelcol_process_cpu_seconds_total`, `otelcol_receiver_accepted_spans_total`, `otelcol_receiver_refused_spans_total`, `otelcol_exporter_sent_spans_total` y `otelcol_exporter_send_failed_spans_total`), así que esos paneles siguen vacíos. Y las familias `otelcol_receiver_*` y `otelcol_exporter_sent_*` solo aparecen cuando hay tráfico OTLP: en un collector en reposo no existen, y su ausencia no es un fallo.
 
 Jaeger está retirado como segundo destino de trazas: el servicio queda comentado en `compose.yml` y el exportador en `config/otel-collector-config.yml`, listos para reactivar si alguna vez hiciera falta duplicar trazas fuera de Tempo.
 
