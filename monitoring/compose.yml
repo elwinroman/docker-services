@@ -1,7 +1,10 @@
 services:
-  # Los paneles viven en git: provisioning y plugins se montan desde el repositorio.
+  # Los paneles viven en git y el plugin Infinity viene incluido en la imagen local.
   grafana:
-    image: grafana/grafana:13.3.0
+    build:
+      context: .
+      dockerfile: grafana/Dockerfile
+    image: monitoring-grafana:13.3.0
     container_name: grafana
     restart: unless-stopped
     cpus: "0.50"
@@ -21,13 +24,14 @@ services:
       GF_SMTP_FROM_NAME: ${GF_SMTP_FROM_NAME:-Grafana}
       GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL:-}
       GF_SERVER_SERVE_FROM_SUB_PATH: ${GF_SERVER_SERVE_FROM_SUB_PATH:-false}
-      GF_PATHS_PLUGINS: /etc/grafana/plugins
+      # El plugin ya está en la imagen: no hay nada que descargar al arrancar, y se
+      # evita que el instalador de fondo ensucie el log en un servidor sin egreso.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     networks:
       - monitor
     volumes:
       - grafana-data:/var/lib/grafana
       - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./config/grafana/plugins:/etc/grafana/plugins
 
   loki:
     image: grafana/loki:3.7.9

@@ -49,7 +49,7 @@ bash 01_create_environment.sh
 bash 02_launch_monitoring.sh
 ```
 
-`00_init.sh` crea `.env` desde `.env.example` solo si no existe y descarga los plugins de Grafana en el host; `01_create_environment.sh` crea la red Docker externa `monitoring`, a la que deben conectarse los proyectos que envíen datos. Los otros tres scripts existen para el día a día y **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
+`00_init.sh` crea `.env` desde `.env.example` solo si no existe y descarga los seis plugins de Grafana con versión fija en `config/grafana/plugins`; ese directorio no está en git y es el material que el build copia dentro de la imagen, así que sin este paso la imagen no se construye. `01_create_environment.sh` crea la red Docker externa `monitoring`, a la que deben conectarse los proyectos que envíen datos. Los otros tres scripts existen para el día a día y **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
 
 | Script | Qué hace | Qué se pierde |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Todas las imágenes se fijan con tags explícitos para que un `docker compose pu
 
 | Servicio | Imagen |
 | --- | --- |
-| Grafana | `grafana/grafana:13.3.0` |
+| Grafana | `grafana/grafana:13.3.0` como base; el servicio construye `monitoring-grafana:13.3.0` |
 | Loki | `grafana/loki:3.7.9` |
 | Prometheus | `prom/prometheus:v3.15.1` |
 | VictoriaMetrics | `victoriametrics/victoria-metrics:v1.155.0` |
@@ -105,6 +105,14 @@ Para actualizar una versión: revisar el changelog del servicio, respaldar los v
 ### Grafana
 
 Se define en `compose.yml` y persiste en el volumen `grafana-data:/var/lib/grafana`. Sus variables principales son el puerto publicado (`GRAFANA_PORT`, por defecto `4000`), las credenciales iniciales (`GF_SECURITY_ADMIN_USER` y `GF_SECURITY_ADMIN_PASSWORD`), el registro de usuarios (`GF_USERS_ALLOW_SIGN_UP`, por defecto `false`) y las dos variables para servirlo detrás de un proxy: `GF_SERVER_ROOT_URL` y `GF_SERVER_SERVE_FROM_SUB_PATH`, esta última en `true` si Grafana vive bajo `/grafana/`.
+
+El servicio no usa la imagen oficial directamente: construye una imagen local, `monitoring-grafana:13.3.0`, desde `grafana/Dockerfile`, que la toma como base y le añade el plugin **Infinity** (`yesoreyeram-infinity-datasource`). El plugin no es decorativo: los dashboards de trazas consultan la API de tags de Tempo (`/api/v2/search/tag/trace:rootName/values`) a través de él, y sin el plugin el desplegable de aplicaciones queda vacío aunque el datasource exista.
+
+Además del plugin, la imagen incluye las cinco apps de observabilidad que Grafana instala por su cuenta en segundo plano —`exploretraces`, `lokiexplore`, `metricsdrilldown`, `pyroscope` y `advisor`—, para no perderlas al desactivar ese instalador y para que no dependan de la red en cada arranque. Cada plugin va en su propio `COPY`: con varias carpetas como origen, Docker copia el *contenido* en el destino y los plugins se pisarían entre sí. El build lo verifica comprobando que cada carpeta tenga su `plugin.json`, sin contar plugins fijos: quitar uno es borrar su línea `COPY`.
+
+Se instala en `/opt/grafana/plugins`, fuera de `/var/lib/grafana`, por dos razones concretas: el volumen `grafana-data` taparía lo que traiga la imagen, y un montaje del host sobre esa ruta lo reemplazaría por el contenido local. El Dockerfile además arregla el bit de ejecución del backend y lo verifica durante el build, porque el archivo llega desde Windows sin ese permiso y el fallo en runtime sería silencioso: Grafana arrancaría, el plugin no funcionaría y no habría ningún error visible en el despliegue.
+
+Actualizar el plugin son dos pasos: `00_init.sh` descarga en `config/grafana/plugins` la versión fijada en `INFINITY_VERSION`, y después `docker compose build grafana && docker compose up -d grafana`. Como los plugins no están en git, la construcción depende del árbol de trabajo. El compose además fija `GF_PLUGINS_PREINSTALL_DISABLED: "true"` para que el instalador de fondo no intente descargar apps en cada arranque: en un equipo sin salida a internet eso deja el log con una veintena de errores de red cada vez.
 
 ### Loki
 
@@ -185,6 +193,8 @@ Estas son las trampas del stack actual. Ninguna es un error: son consecuencias d
 **Las métricas de host no son portables.** `docker_stats` depende del socket de Docker, que no existe en un cluster con containerd, y `hostmetrics` con `/:/hostfs` expone el filesystem del host. Hoy el perfil está deshabilitado justamente por eso.
 
 **Solo los paneles de desktop están versionados.** Los dashboards de web, infraestructura y plataforma existen en disco pero no en git, así que en un clon nuevo solo aparecerá la carpeta `desktop`. `foldersFromFilesStructure` no crea carpetas vacías.
+
+**El plugin de Grafana no está en git.** `config/grafana/plugins` está ignorado, así que la imagen local se construye desde el árbol de trabajo: un clon nuevo sin ejecutar `00_init.sh` produce una imagen sin el plugin Infinity. El síntoma no es un error de despliegue sino un desplegable de aplicaciones vacío en los dashboards de trazas.
 
 **Los scripts de reseteo borran sin preguntar.** `04_reset_metrics.sh` elimina series, logs y trazas; `05_reset_all.sh` borra además dashboards, usuarios y preferencias de Grafana. No hay copia automática: el respaldo es responsabilidad de quien los ejecuta.
 
