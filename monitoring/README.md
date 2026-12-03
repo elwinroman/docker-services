@@ -1,120 +1,68 @@
 # Stack general de monitoreo
 
-Stack Docker Compose para centralizar observabilidad de varios proyectos.
+Stack de Docker Compose que centraliza la observabilidad de varios proyectos: recibe telemetría de las aplicaciones por OTLP, la almacena por tipo de señal y la expone en Grafana. Los seis servicios que lo componen son Grafana para consultar, Loki para logs, Prometheus para métricas operativas, VictoriaMetrics para el histórico de métricas, Tempo para trazas y el OpenTelemetry Collector como única puerta de entrada.
 
-Este stack agrupa:
+La regla de diseño que explica el resto del documento es una sola: **las aplicaciones envían OTLP al Collector y nunca hablan directamente con Loki, Prometheus, VictoriaMetrics ni Tempo**. Así la topología interna puede cambiar —agregar destinos, mover retención, retirar un backend— sin tocar una sola aplicación. Valkey se mantiene fuera de este stack porque es cache de aplicación, no infraestructura de monitoreo.
 
-- **Grafana**: UI para consultar dashboards, logs, métricas y traces.
-- **Loki**: almacenamiento y consulta de logs.
-- **Prometheus**: almacenamiento y consulta de métricas operativas.
-- **VictoriaMetrics**: persistencia histórica de métricas.
-- **OpenTelemetry Collector**: entrada OTLP para logs, métricas y traces generados por aplicaciones.
-- **Tempo**: almacenamiento y consulta de traces.
+## Índice
 
-Valkey se mantiene separado porque es cache/infraestructura de aplicación, no monitoreo.
+- [Arquitectura y flujo de datos](#arquitectura-y-flujo-de-datos)
+- [Puesta en marcha](#puesta-en-marcha)
+- [URLs](#urls)
+- [Grafana y datasources](#grafana-y-datasources)
+- [Servicios](#servicios)
+- [Decisiones de diseño](#decisiones-de-diseño)
+- [Riesgos conocidos](#riesgos-conocidos)
+- [Conectar un proyecto Docker](#conectar-un-proyecto-docker)
+- [Consultas esperadas](#consultas-esperadas)
+- [Validación](#validación)
+- [Comandos útiles](#comandos-útiles)
+- [Seguridad](#seguridad)
+- [Límites actuales](#límites-actuales)
 
-## Arquitectura
+## Arquitectura y flujo de datos
 
 ```txt
 Aplicaciones
-  └─ OTLP  -> OpenTelemetry Collector
-                ├─ logs     -> Loki
-                ├─ métricas -> endpoint :9464 -> Prometheus -> VictoriaMetrics
-                └─ traces   -> Tempo
+  └─ OTLP -> OpenTelemetry Collector
+               ├─ logs     -> Loki
+               ├─ métricas -> endpoint :9464 -> Prometheus -> VictoriaMetrics
+               └─ traces   -> Tempo
 
 Grafana
-  ├─ consulta métricas recientes en Prometheus
-  ├─ consulta métricas históricas en VictoriaMetrics
-  ├─ consulta logs en Loki
-  └─ consulta traces en Tempo
+  ├─ métricas recientes de Prometheus
+  ├─ métricas históricas de VictoriaMetrics
+  ├─ logs de Loki
+  └─ traces de Tempo
 ```
 
-## Flujo de Datos
+Cada señal tiene su ruta y su motivo. Los **logs** van a Loki y cubren debugging, auditoría operativa y búsqueda por labels o mensaje, incluida la correlación por `correlationId`, `session.id` o `userId`. Las **métricas** pasan por el Collector, que las publica en `:9464` y Prometheus las scrapea; Prometheus guarda la ventana operativa y replica a VictoriaMetrics por `remote_write` para las consultas históricas mensuales y anuales. Lo que se espera medir son TPS/RPS, latencia p50/p95/p99, error rate, conteos por endpoint o status y alertas operativas. Las **trazas** van a Tempo y sirven para entender el recorrido de una request, aislar qué paso fue lento y separar latencia entre API, cache, SQL y llamadas externas.
 
-### Logs
+## Puesta en marcha
 
-```txt
-App -> OpenTelemetry Collector -> Loki -> Grafana
-```
-
-Loki guarda logs en el volumen Docker `loki-data`.
-
-Uso esperado:
-
-- debugging
-- auditoría operativa
-- búsqueda por labels/mensaje
-- correlación con `correlationId`, `session.id`, `userId`, etc.
-
-Los logs deben llegar al Collector por OTLP. Las aplicaciones no deberían depender directamente de Loki.
-
-### Métricas
-
-```txt
-App -> OpenTelemetry Collector -> Prometheus -> Grafana
-                                      └─ remote_write -> VictoriaMetrics -> Grafana
-```
-
-Prometheus guarda métricas en el volumen Docker `prometheus-data`.
-VictoriaMetrics guarda el histórico en el volumen Docker `victoriametrics-data`.
-
-Uso esperado:
-
-- TPS/RPS
-- latencia p50/p95/p99
-- error rate
-- conteos por endpoint/status
-- alertas operativas
-- consultas históricas mensuales/anuales
-
-### Traces
-
-```txt
-App -> OpenTelemetry Collector -> Tempo -> Grafana
-```
-
-Tempo guarda traces en el volumen Docker `tempo-data`.
-
-Uso esperado:
-
-- entender el recorrido de una request
-- saber qué paso fue lento
-- separar latencia entre API, cache, SQL, llamadas externas
-- correlación futura con logs/métricas
-
-## Instalación
+Desde la carpeta `monitoring` del repositorio, la primera vez:
 
 ```bash
-cd D:/Repository/docker-services/monitoring
+cd monitoring
 bash 00_init.sh
 bash 01_create_environment.sh
-```
-
-`00_init.sh` crea `.env` desde `.env.example` solo si no existe.
-
-`01_create_environment.sh` crea la red Docker externa:
-
-```txt
-monitoring
-```
-
-Los proyectos que quieran enviar datos a este stack deben conectarse a esa red.
-
-## Levantar
-
-```bash
 bash 02_launch_monitoring.sh
 ```
 
-Equivalente:
+`00_init.sh` crea `.env` desde `.env.example` solo si no existe y descarga los seis plugins de Grafana con versión fija en `config/grafana/plugins`; ese directorio no está en git y es el material que el build copia dentro de la imagen, así que sin este paso la imagen no se construye. `01_create_environment.sh` crea la red Docker externa `monitoring`, a la que deben conectarse los proyectos que envíen datos. Los otros tres scripts existen para el día a día y **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
 
-```bash
-docker compose up -d
-```
+| Script | Qué hace | Qué se pierde |
+| --- | --- | --- |
+| `02_launch_monitoring.sh` | `docker compose up -d` | Nada |
+| `03_redeploy_monitoring.sh [servicio]` | `up -d --force-recreate`, conserva volúmenes | Nada persistente |
+| `04_reset_metrics.sh` | Borra métricas, trazas y logs; reinicia el Collector | Series, logs y trazas |
+| `05_reset_all.sh` | Borra todos los volúmenes y levanta desde cero | Todo, incluidos dashboards, usuarios y preferencias de Grafana |
 
-## URLs Locales
+El detalle que importa de `04_reset_metrics.sh`: además de borrar los volúmenes, reinicia el Collector, porque el acumulado de `delta_to_cumulative` vive en su memoria. Sin ese reinicio, el total seguiría sumando desde el valor anterior al borrado y los paneles mostrarían cifras viejas.
 
-| Servicio | URL |
+## URLs
+
+| Servicio | URL desde el host |
 | --- | --- |
 | Grafana | `http://localhost:4000` |
 | Prometheus | `http://localhost:9090` |
@@ -123,301 +71,136 @@ docker compose up -d
 | OTLP gRPC | `localhost:4317` |
 | OTLP HTTP | `http://localhost:4318` |
 
-Servicios solo internos en Docker:
+Loki, Tempo y el endpoint de métricas del Collector no publican puerto al host: solo son alcanzables dentro de la red Docker, en `http://loki:3100`, `http://tempo:3200` y `http://otel-collector:9464`.
 
-| Servicio | URL interna |
-| --- | --- |
-| Loki | `http://loki:3100` |
-| Tempo | `http://tempo:3200` |
-| Collector metrics | `http://otel-collector:9464` |
+## Grafana y datasources
 
-## Datasources de Grafana
+Grafana no almacena datos de observabilidad: consulta sistemas externos llamados datasources, que este stack aprovisiona desde `config/grafana/provisioning/datasources/datasources.yml`. Son cinco y todos tienen **UID fijo**, porque las correlaciones entre ellos se referencian por UID y no por nombre: si Grafana inventara uno nuevo en cada instalación, los paneles y los enlaces dejarían de resolver.
 
-Grafana no guarda datos de observabilidad. Consulta sistemas externos llamados datasources.
-
-Este stack provisiona automáticamente:
-
-| Datasource | Tipo | URL |
+| Datasource | Tipo | Destino |
 | --- | --- | --- |
-| Prometheus | métricas | `http://prometheus:9090` |
+| Prometheus | métricas (por defecto) | `http://prometheus:9090` |
 | VictoriaMetrics | métricas históricas | `http://victoriametrics:8428` |
 | Loki | logs | `http://loki:3100` |
-| Tempo | traces | `http://tempo:3200` |
+| Tempo | trazas | `http://tempo:3200` |
+| Infinity (`yesoreyeram-infinity-datasource`) | datos externos por HTTP | `http://tempo:3200` como base |
 
-Archivo:
+Loki enlaza cada registro con su traza en Tempo, y Tempo abre los logs de esa traza en Loki. Tempo además define `timeRangeForTags: 604800`, siete días, para que el desplegable de servicios no se limite a la última media hora. El punto que conviene tener claro: **el archivo es la fuente de verdad**, porque cada arranque de Grafana reescribe el datasource y descarta cualquier cambio hecho por la interfaz.
 
-```txt
-config/grafana/provisioning/datasources/datasources.yml
-```
+## Servicios
 
-## Servicios y Configuración
+Todas las imágenes se fijan con tags explícitos para que un `docker compose pull` no cambie versiones por sorpresa.
 
-### Versiones de Imágenes
+| Servicio | Imagen |
+| --- | --- |
+| Grafana | `grafana/grafana:13.3.0` como base; el servicio construye `monitoring-grafana:13.3.0` |
+| Loki | `grafana/loki:3.7.9` |
+| Prometheus | `prom/prometheus:v3.15.1` |
+| VictoriaMetrics | `victoriametrics/victoria-metrics:v1.155.0` |
+| OpenTelemetry Collector | `otel/opentelemetry-collector-contrib:0.164.0` |
+| Tempo | `grafana/tempo:3.1.1` |
 
-Las imágenes se fijan con tags explícitos en `compose.yml` para evitar cambios inesperados al ejecutar `docker compose pull`.
-
-Para actualizar una versión:
-
-1. Revisar changelog del servicio.
-2. Hacer backup de los volúmenes relevantes.
-3. Cambiar el tag en `compose.yml`.
-4. Ejecutar `docker compose pull`.
-5. Ejecutar `docker compose up -d`.
-6. Validar Grafana, datasources y targets de Prometheus.
+Para actualizar una versión: revisar el changelog del servicio, respaldar los volúmenes relevantes, cambiar el tag en `compose.yml`, ejecutar `docker compose pull`, luego `docker compose up -d` y validar Grafana, los datasources y los targets de Prometheus.
 
 ### Grafana
 
-Definido en:
+Se define en `compose.yml` y persiste en el volumen `grafana-data:/var/lib/grafana`. Sus variables principales son el puerto publicado (`GRAFANA_PORT`, por defecto `4000`), las credenciales iniciales (`GF_SECURITY_ADMIN_USER` y `GF_SECURITY_ADMIN_PASSWORD`), el registro de usuarios (`GF_USERS_ALLOW_SIGN_UP`, por defecto `false`) y las dos variables para servirlo detrás de un proxy: `GF_SERVER_ROOT_URL` y `GF_SERVER_SERVE_FROM_SUB_PATH`, esta última en `true` si Grafana vive bajo `/grafana/`.
 
-```txt
-compose.yml
-```
+El servicio no usa la imagen oficial directamente: construye una imagen local, `monitoring-grafana:13.3.0`, desde `grafana/Dockerfile`, que la toma como base y le añade el plugin **Infinity** (`yesoreyeram-infinity-datasource`). El plugin no es decorativo: los dashboards de trazas consultan la API de tags de Tempo (`/api/v2/search/tag/trace:rootName/values`) a través de él, y sin el plugin el desplegable de aplicaciones queda vacío aunque el datasource exista.
 
-Variables principales:
+Además del plugin, la imagen incluye las cinco apps de observabilidad que Grafana instala por su cuenta en segundo plano —`exploretraces`, `lokiexplore`, `metricsdrilldown`, `pyroscope` y `advisor`—, para no perderlas al desactivar ese instalador y para que no dependan de la red en cada arranque. Cada plugin va en su propio `COPY`: con varias carpetas como origen, Docker copia el *contenido* en el destino y los plugins se pisarían entre sí. El build lo verifica comprobando que cada carpeta tenga su `plugin.json`, sin contar plugins fijos: quitar uno es borrar su línea `COPY`.
 
-| Variable | Uso |
-| --- | --- |
-| `GRAFANA_PORT` | Puerto publicado en el host. Default: `4000`. |
-| `GF_SECURITY_ADMIN_USER` | Usuario administrador inicial. |
-| `GF_SECURITY_ADMIN_PASSWORD` | Password administrador inicial. Cambiar antes de exponer. |
-| `GF_USERS_ALLOW_SIGN_UP` | Permite registro de usuarios. Default: `false`. |
-| `GF_SERVER_ROOT_URL` | URL pública si Grafana está detrás de Nginx/subpath. |
-| `GF_SERVER_SERVE_FROM_SUB_PATH` | Usar `true` si Grafana se sirve desde `/grafana/`. |
+Se instala en `/opt/grafana/plugins`, fuera de `/var/lib/grafana`, por dos razones concretas: el volumen `grafana-data` taparía lo que traiga la imagen, y un montaje del host sobre esa ruta lo reemplazaría por el contenido local. El Dockerfile además arregla el bit de ejecución del backend y lo verifica durante el build, porque el archivo llega desde Windows sin ese permiso y el fallo en runtime sería silencioso: Grafana arrancaría, el plugin no funcionaría y no habría ningún error visible en el despliegue.
 
-La imagen de Grafana se fija directamente en `compose.yml`:
-
-```yaml
-image: grafana/grafana-oss:12.0.2
-```
-
-Persistencia:
-
-```txt
-grafana-data:/var/lib/grafana
-```
+Actualizar el plugin son dos pasos: `00_init.sh` descarga en `config/grafana/plugins` la versión fijada en `INFINITY_VERSION`, y después `docker compose build grafana && docker compose up -d grafana`. Como los plugins no están en git, la construcción depende del árbol de trabajo. El compose además fija `GF_PLUGINS_PREINSTALL_DISABLED: "true"` para que el instalador de fondo no intente descargar apps en cada arranque: en un equipo sin salida a internet eso deja el log con una veintena de errores de red cada vez.
 
 ### Loki
 
-Definido en:
-
-```txt
-compose.yml
-config/loki-config.yml
-```
-
-Parámetros principales:
-
-| Parámetro | Valor actual | Significado |
-| --- | --- | --- |
-| `auth_enabled` | `false` | Sin auth interna. Debe quedar en red privada o detrás de Nginx/auth. |
-| `LOKI_RETENTION_PERIOD` | `720h` | Retención de logs: 30 días. |
-| `LOKI_MAX_QUERY_LOOKBACK` | `720h` | Máximo rango histórico consultable. |
-| `retention_enabled` | `true` | Activa eliminación por retención desde el compactor. |
-| `max_size_mb` | `100` | Cache embebida para acelerar consultas repetidas. |
-
-Persistencia:
-
-```txt
-loki-data:/loki
-```
-
-Loki no publica puerto al host. Grafana lo consume dentro de Docker:
-
-```txt
-http://loki:3100
-```
-
-Para retención de 15 días:
-
-```env
-LOKI_RETENTION_PERIOD=360h
-LOKI_MAX_QUERY_LOOKBACK=360h
-```
-
-Para retención de 90 días:
-
-```env
-LOKI_RETENTION_PERIOD=2160h
-LOKI_MAX_QUERY_LOOKBACK=2160h
-```
-
-La imagen de Loki se fija directamente en `compose.yml`:
-
-```yaml
-image: grafana/loki:3.6.7
-```
+Se define en `compose.yml` y `config/loki-config.yml`, y persiste en `loki-data:/loki`. No publica puerto al host: Grafana lo consume en `http://loki:3100`. Corre con `auth_enabled: false`, así que debe quedar en red privada o detrás de un proxy con autenticación. La retención y la ventana de consulta se controlan juntas con `LOKI_RETENTION_PERIOD` y `LOKI_MAX_QUERY_LOOKBACK`, ambas en `720h` (30 días) por defecto; para bajarla a 15 días se usan `360h` en las dos y para subirla a 90 días, `2160h`. El compactor aplica la retención con `retention_enabled: true` y mantiene una cache embebida de 100 MB (`max_size_mb`) para acelerar consultas repetidas.
 
 ### Prometheus
 
-Definido en:
-
-```txt
-compose.yml
-config/prometheus.yml
-```
-
-Parámetros principales:
-
-| Parámetro | Valor actual | Significado |
-| --- | --- | --- |
-| `scrape_interval` | `15s` | Cada cuánto recolecta métricas. |
-| `evaluation_interval` | `15s` | Cada cuánto evalúa reglas/alertas. |
-| `PROMETHEUS_RETENTION` | `15d` | Retención local de métricas. |
-
-Persistencia:
-
-```txt
-prometheus-data:/prometheus
-```
-
-Targets configurados:
-
-- `prometheus:9090`
-- `otel-collector:9464`
-- `loki:3100`
-- `tempo:3200`
-- `victoriametrics:8428`
-
-Prometheus también envía métricas a VictoriaMetrics por `remote_write`:
-
-```txt
-http://victoriametrics:8428/api/v1/write
-```
-
-Para ver el estado:
-
-```txt
-http://localhost:9090/targets
-```
-
-La imagen de Prometheus se fija directamente en `compose.yml`:
-
-```yaml
-image: prom/prometheus:v3.4.2
-```
+Se define en `compose.yml` y `config/prometheus.yml`, y persiste en `prometheus-data:/prometheus`. Scrapea cada 15 segundos y evalúa reglas cada 15 segundos. Retiene 180 días con un tope de 40 GB en disco (`PROMETHEUS_RETENTION` y `PROMETHEUS_RETENTION_SIZE`). Los targets configurados son los propios servicios: `prometheus:9090`, `otel-collector:9464`, `loki:3100`, `tempo:3200` y `victoriametrics:8428`. Además replica todas las muestras a VictoriaMetrics por `remote_write` en `http://victoriametrics:8428/api/v1/write`, y el estado de los targets se consulta en `http://localhost:9090/targets`.
 
 ### VictoriaMetrics
 
-Definido en:
-
-```txt
-compose.yml
-```
-
-VictoriaMetrics recibe métricas desde Prometheus y funciona como almacenamiento persistente de mayor retención.
-
-Parámetros principales:
-
-| Parámetro | Valor actual | Significado |
-| --- | --- | --- |
-| `VICTORIAMETRICS_PORT` | `8428` | Puerto publicado en el host. |
-| `VICTORIAMETRICS_RETENTION` | `12` | Retención histórica en meses. |
-| `storageDataPath` | `/victoria-metrics-data` | Ruta interna donde guarda los datos. |
-
-Persistencia:
-
-```txt
-victoriametrics-data:/victoria-metrics-data
-```
-
-Grafana consulta VictoriaMetrics usando datasource tipo Prometheus:
-
-```txt
-http://victoriametrics:8428
-```
-
-Uso recomendado:
-
-- Prometheus: consultas recientes, estado de targets y alertas operativas.
-- VictoriaMetrics: consultas históricas de TPS, errores y latencia.
-
-La imagen de VictoriaMetrics se fija directamente en `compose.yml`:
-
-```yaml
-image: victoriametrics/victoria-metrics:v1.117.1
-```
+Se define en `compose.yml` y persiste en `victoriametrics-data:/victoria-metrics-data`. Es el almacenamiento de mayor retención: recibe el `remote_write` de Prometheus y guarda 12 meses (`VICTORIAMETRICS_RETENTION`), con el puerto `8428` publicado en el host. Grafana lo consulta con un datasource de tipo Prometheus apuntando a `http://victoriametrics:8428`. El reparto de responsabilidades es deliberado: Prometheus responde por lo reciente, el estado de los targets y las alertas operativas; VictoriaMetrics por las consultas históricas de TPS, errores y latencia.
 
 ### OpenTelemetry Collector
 
-Definido en:
+Se define en `compose.yml` y **dos archivos de configuración**, porque el Collector acepta varios `--config` y los combina.
 
-```txt
-compose.yml
-config/otel-collector-config.yml
-```
-
-El Collector recibe datos OTLP desde las aplicaciones y los reenvía:
-
-| Pipeline | Entrada | Salida |
+| Archivo | Contenido | Estado |
 | --- | --- | --- |
-| `logs` | OTLP gRPC/HTTP | Loki `http://loki:3100/otlp` |
-| `metrics` | OTLP gRPC/HTTP | Prometheus exporter `:9464` |
-| `traces` | OTLP gRPC/HTTP | Tempo `tempo:4317` |
+| `config/otel-collector-config.yml` | Núcleo: OTLP, procesadores, exportadores y los pipelines de apps, logs y trazas. | Activo. Portable: no depende del host. |
+| `config/otel-collector-host.yml` | Métricas de contenedor y de máquina (`docker_stats`, `hostmetrics`). | Deshabilitado. Solo Docker: necesita el socket y `/proc`, `/sys`. |
 
-Puertos:
+La separación es la que permite exportar el monitoreo a otro entorno: el núcleo valida y arranca por sí solo, mientras que el perfil de host no valida sin él. Para activarlo hay que descomentar en `compose.yml` el montaje del archivo, los dos montajes de host, `user: "0:0"` y el segundo `--config`. En Kubernetes ese perfil se reemplaza por uno con `kubeletstats` y `hostPath`, sin tocar el núcleo.
 
-| Puerto | Protocolo | Uso |
-| --- | --- | --- |
-| `4317` | OTLP gRPC | Entrada para SDKs/agentes que usan gRPC. |
-| `4318` | OTLP HTTP | Entrada recomendada para apps Node por simplicidad. |
-| `9464` | Prometheus scrape | Endpoint que Prometheus scrapea. |
+Los pipelines activos son `logs` (OTLP hacia Loki en `http://loki:3100/otlp`), `metrics/apps` (OTLP hacia el exporter de Prometheus en `:9464`) y `traces` (OTLP hacia `tempo:4317`); `metrics/host` existe pero está deshabilitado. Los puertos de entrada son `4317` para OTLP gRPC, recomendado cuando el SDK lo soporta, y `4318` para OTLP HTTP, el más simple desde Node; `9464` es el que Prometheus scrapea.
 
-Procesadores:
-
-| Procesador | Uso |
-| --- | --- |
-| `memory_limiter` | Evita que el Collector exceda la memoria asignada. |
-| `batch` | Agrupa datos para reducir overhead. |
-
-La API no debe enviar datos directamente a Loki, Prometheus, VictoriaMetrics o Tempo. Debe enviar OTLP al Collector:
+Los procesadores explican el comportamiento de los datos: `memory_limiter` evita que el Collector exceda la memoria asignada, `batch` agrupa antes de exportar, `transform/metricas` borra la identidad de instancia solo en métricas (ver [Cardinalidad](#cardinalidad-en-escritorio)), y `cumulative_to_delta` con `delta_to_cumulative` reparan los contadores que se reinician (ver [Contadores](#contadores-que-se-reinician)). La cadena completa queda así:
 
 ```txt
 App -> otel-collector:4318
-  ├─ logs    -> loki:3100/otlp
-  ├─ metrics -> otel-collector:9464 -> prometheus
-  └─ traces  -> tempo:4317
+  ├─ logs         -> loki:3100/otlp
+  ├─ metrics/apps -> reparación de contadores -> otel-collector:9464 -> prometheus
+  └─ traces       -> tempo:4317
 ```
 
-La imagen del Collector se fija directamente en `compose.yml`:
-
-```yaml
-image: otel/opentelemetry-collector-contrib:0.128.0
-```
+Jaeger está retirado como segundo destino de trazas: el servicio queda comentado en `compose.yml` y el exportador en `config/otel-collector-config.yml`, listos para reactivar si alguna vez hiciera falta duplicar trazas fuera de Tempo.
 
 ### Tempo
 
-Definido en:
+Se define en `compose.yml` y `config/tempo.yml`, y persiste en `tempo-data:/var/tempo`. Almacena solo trazas, con backend `local` de un solo nodo, retención de 7 días (`TEMPO_TRACE_RETENTION`, `168h`) y la API de consulta en el puerto `3200`, que es el que consume Grafana.
 
-```txt
-compose.yml
-config/tempo.yml
-```
+## Decisiones de diseño
 
-Tempo almacena traces, no logs ni métricas.
+Esta sección explica el *por qué* de las partes del Collector que parecen redundantes. Los comentarios en los dos archivos del Collector (`otel-collector-config.yml` y `otel-collector-host.yml`) solo apuntan aquí: el detalle de diseño vive en un único lugar.
 
-Parámetros principales:
+### Cardinalidad en escritorio
 
-| Parámetro | Valor actual | Significado |
-| --- | --- | --- |
-| `http_listen_port` | `3200` | API que consulta Grafana. |
-| `TEMPO_TRACE_RETENTION` | `168h` | Retención de traces: 7 días. |
-| `backend` | `local` | Almacenamiento local single-node. |
+CoreBank se ejecuta en el equipo de cada usuario, así que cualquier etiqueta que identifique a la máquina convierte cada métrica en una serie por PC: 194 procedimientos con 20 cortes ya son 4.200 series con una sola máquina, y 250 equipos multiplican ese volumen por 250. Por eso hay dos piezas que parecen duplicadas y no lo son. `transform/metricas` borra `service.instance.id` solo en métricas, porque el exportador de Prometheus deriva siempre los labels reservados `job` e `instance` desde `service.name` y `service.instance.id`, sin importar `resource_constant_labels`: sin ese paso, el GUID de cada arranque de cada PC entra como label `instance`. Y `resource_constant_labels` enumera las etiquetas una por una en lugar de usar `"*"`, porque con `"*"` también entraban `service.instance.id` y `host.name`.
 
-Persistencia:
+Trazas y logs conservan ambas etiquetas, que es donde sí sirve saber en qué equipo ocurrió algo. **Si agregas una etiqueta de identidad por máquina a las métricas, la corrección se pierde.**
 
-```txt
-tempo-data:/var/tempo
-```
+### Contadores que se reinician
 
-La imagen de Tempo se fija directamente en `compose.yml`:
+La aplicación de escritorio arranca en cero cada vez, así que su acumulado baja y el gráfico miente: parece que la actividad se derrumbó cuando en realidad el proceso se reinició. El pipeline `metrics/apps` lo repara en dos pasos. Primero `cumulative_to_delta` convierte los acumulados en incrementos, usando el `start_time` para detectar el reinicio; la lista de métricas es explícita porque `match_type: strict` no admite comodines, e incluye solo las familias que emite CoreBank para no gastar entradas de `max_streams`, dejando fuera los gauge (memoria, conexiones activas) porque no son acumulados. Después `delta_to_cumulative` vuelve a sumar esos incrementos en un acumulado estable que ya no depende de la vida del proceso.
 
-```yaml
-image: grafana/tempo:2.8.1
-```
+Ese acumulado vive en el Collector, no en la aplicación, con `max_stale: 168h`: un escritorio puede pasar horas o días cerrado, y un `max_stale` corto descartaría el total entre sesiones. El precio de esta decisión está en [Riesgos conocidos](#riesgos-conocidos): el estado vive en memoria y eso condiciona cómo se escala.
 
-## Conectar un Proyecto Docker
+### Métricas de host
 
-El servicio debe estar en la red externa:
+El pipeline `metrics/host` está deshabilitado por ahora. Cuando se active, no pasa por la reparación de contadores, porque ni `docker_stats` ni `hostmetrics` se reinician con la aplicación. Ambos receptores viven en `config/otel-collector-host.yml`, no en el núcleo: son lo único del Collector atado a Docker. `docker_stats` lee CPU, memoria, red y disco por contenedor desde el socket de Docker y por eso exige el montaje `/var/run/docker.sock` y correr como root con `user: "0:0"`, ambos comentados en `compose.yml`. `hostmetrics` lee `/proc` y `/sys` desde `/hostfs`; en Docker Desktop eso refleja la VM de Linux y no el Windows anfitrión, así que los valores de disco y red no son los del equipo real.
+
+## Riesgos conocidos
+
+Estas son las trampas del stack actual. Ninguna es un error: son consecuencias de decisiones que hoy funcionan y que dejarían de hacerlo en cuanto cambie el contexto.
+
+**El pipeline de métricas no escala horizontalmente.** `delta_to_cumulative` guarda el acumulado en la memoria del proceso. Con una réplica todo es correcto; con dos o más, cada pod acumula su parte de cada métrica y los totales dejan de cuadrar. No habría error ni alerta: lo descubrirías por un reporte de negocio. Si algún día hace falta escalar, las salidas son separar roles dejando el pipeline con estado en una réplica, o mover el cálculo a PromQL con `increase()` para quedarse con un pipeline sin estado.
+
+**gRPC no se balancea con un Service normal de Kubernetes.** OTLP gRPC mantiene una conexión HTTP/2 persistente por cliente, así que un `Service` ClusterIP manda todo el tráfico a un solo pod. Verías tres pods corriendo y solo uno trabajando. Para repartir de verdad hace falta un Service headless con el cliente en `round_robin`, una malla que balancee en capa 7, o una capa de agentes que distribuya.
+
+**`max_streams: 5000` descarta en silencio.** Es el techo de series del acumulador: al alcanzarlo, las métricas nuevas se pierden sin aviso. Escalar réplicas no lo arregla, porque reparte el mismo problema; lo que lo arregla es recortar etiquetas. Es la señal a mirar antes de pensar en escalar cualquier cosa.
+
+**`memory_limiter` depende de que `mem_limit` esté definido.** Configurado por porcentajes (75 % de tope, 20 % de spike), el Collector calcula los MiB leyendo el cgroup del contenedor, así que acompaña cualquier cambio de `mem_limit` sin editar el YAML. El riesgo aparece si alguien quita ese límite: el porcentaje pasaría a calcularse sobre la memoria total de la máquina o de la VM y el limitador dejaría de proteger nada. Y el cálculo ocurre **solo al arrancar**: un cambio de memoria en caliente (`docker update`, o el in-place resize de Kubernetes) mueve el cgroup pero no el tope del Collector, que sigue autolimitándose al valor viejo hasta que se reinicie el proceso.
+
+**La configuración no se recarga sola.** El Collector lee sus archivos al arrancar y no tiene recarga en caliente. Editar un YAML no cambia nada hasta reiniciar el proceso, y `docker compose up -d` **no** recrea el contenedor por un cambio de contenido, solo por un cambio en la definición del servicio. Para cambios de configuración: `docker compose restart otel-collector` o `./03_redeploy_monitoring.sh otel-collector`. En Kubernetes el equivalente es `kubectl rollout restart`, porque los ConfigMap tampoco reinician los pods por sí solos.
+
+**El acumulado de contadores se pierde en cada reinicio del Collector.** `max_stale: 168h` tolera que un escritorio esté días apagado, pero no protege el estado del propio Collector: cada reinicio empieza de cero. En Compose pasa en cada redespliegue; en Kubernetes, en cada rollout y cada evicción.
+
+**Las métricas de host no son portables.** `docker_stats` depende del socket de Docker, que no existe en un cluster con containerd, y `hostmetrics` con `/:/hostfs` expone el filesystem del host. Hoy el perfil está deshabilitado justamente por eso.
+
+**Solo los paneles de desktop están versionados.** Los dashboards de web, infraestructura y plataforma existen en disco pero no en git, así que en un clon nuevo solo aparecerá la carpeta `desktop`. `foldersFromFilesStructure` no crea carpetas vacías.
+
+**El plugin de Grafana no está en git.** `config/grafana/plugins` está ignorado, así que la imagen local se construye desde el árbol de trabajo: un clon nuevo sin ejecutar `00_init.sh` produce una imagen sin el plugin Infinity. El síntoma no es un error de despliegue sino un desplegable de aplicaciones vacío en los dashboards de trazas.
+
+**Los scripts de reseteo borran sin preguntar.** `04_reset_metrics.sh` elimina series, logs y trazas; `05_reset_all.sh` borra además dashboards, usuarios y preferencias de Grafana. No hay copia automática: el respaldo es responsabilidad de quien los ejecuta.
+
+## Conectar un proyecto Docker
+
+El servicio debe estar en la red externa `monitoring`:
 
 ```yaml
 networks:
@@ -426,110 +209,53 @@ networks:
     external: true
 ```
 
-Para logs con Loki:
+Para logs con Loki, el proyecto declara `LOKI_REPORTING_ENABLED=true` y `LOKI_HOST=http://loki:3100`. Para telemetría completa por OTLP, declara `OTEL_ENABLED=true`, `OTEL_SERVICE_NAME` con el nombre que aparecerá en Grafana, `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318` y un `OTEL_METRIC_EXPORT_INTERVAL` que no supere el `scrape_interval` de Prometheus, por ejemplo `15000`.
 
-```env
-LOKI_REPORTING_ENABLED=true
-LOKI_HOST=http://loki:3100
-```
+## Consultas esperadas
 
-Para OpenTelemetry:
-
-```env
-OTEL_ENABLED=true
-OTEL_SERVICE_NAME=quality-tools-api
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
-OTEL_METRIC_EXPORT_INTERVAL=15000
-```
-
-## Consultas Esperadas
-
-### Logs
-
-Desde Grafana Explore con Loki:
-
-```logql
-{app="qt-api"}
-```
-
-Ejemplo por usuario:
-
-```logql
-{app="qt-api"} | json | user_userId = "1"
-```
-
-### Métricas
-
-Desde Grafana Explore con Prometheus:
-
-```promql
-sum(rate(http_server_request_duration_seconds_count[1m]))
-```
-
-La métrica exacta puede variar según la instrumentación OpenTelemetry de la API.
-
-Para histórico mensual/anual, usar el datasource VictoriaMetrics con PromQL/MetricsQL.
-
-### Traces
-
-Desde Grafana Explore con Tempo:
-
-```txt
-Buscar por traceId o por servicio cuando la API ya emita traces.
-```
+En Grafana Explore con Loki, la consulta base es `{app="qt-api"}` y los filtros sobre JSON permiten llegar al detalle de un usuario: `{app="qt-api"} | json | user_userId = "1"`. Con Prometheus, `sum(rate(http_server_request_duration_seconds_count[1m]))` da la tasa de peticiones; la métrica exacta depende de la instrumentación OpenTelemetry de cada API. Para histórico mensual o anual hay que usar el datasource VictoriaMetrics, que acepta PromQL y MetricsQL. Con Tempo se busca por `traceId` o por servicio, cuando la aplicación ya emita trazas.
 
 ## Validación
 
-Validar compose:
+El compose se valida sin levantar nada:
 
 ```bash
 docker compose --env-file .env -f compose.yml config
 ```
 
-Ver contenedores:
+El Collector se valida contra su propia imagen, y esa validación es además la prueba de que el núcleo es portable:
 
 ```bash
-docker compose ps
+MSYS_NO_PATHCONV=1 docker run --rm \
+  -v "$(pwd -W)/config/otel-collector-config.yml:/a.yaml:ro" \
+  otel/opentelemetry-collector-contrib:0.164.0 validate --config=/a.yaml
 ```
 
-Ver targets de Prometheus:
+En Windows hacen falta las dos precauciones: `MSYS_NO_PATHCONV=1` porque Git Bash reescribe las rutas que empiezan por `/`, y `pwd -W` porque Docker necesita la ruta con letra de unidad. En Linux o macOS basta con `-v ./config/otel-collector-config.yml:/a.yaml:ro`.
 
-```txt
-http://localhost:9090/targets
-```
+El perfil de host no se puede validar de esa forma: `hostmetrics` exige que `/hostfs` exista y `docker_stats` el socket, y en un contenedor desechable no están. Ese perfil se valida levantándolo con `03_redeploy_monitoring.sh`.
 
-Probar Loki desde Grafana:
+Para el día a día: `docker compose ps` muestra el estado de los contenedores, `http://localhost:9090/targets` el de los targets de Prometheus, y `docker exec -it grafana wget -qO- http://loki:3100/ready` confirma que Loki responde desde dentro de la red.
+
+## Comandos útiles
 
 ```bash
-docker exec -it grafana wget -qO- http://loki:3100/ready
-```
-
-## Comandos Útiles
-
-```bash
-docker compose logs -f grafana
-docker compose logs -f loki
-docker compose logs -f prometheus
-docker compose logs -f victoriametrics
-docker compose logs -f otel-collector
-docker compose logs -f tempo
-docker compose down
+docker compose logs -f grafana          # o loki, prometheus, victoriametrics, otel-collector, tempo
+docker compose restart otel-collector   # relee la configuración tras editarla
+docker compose down                     # conserva los volúmenes
 ```
 
 ## Seguridad
 
-- Cambiar `GF_SECURITY_ADMIN_PASSWORD` antes de exponer Grafana.
-- No publicar Loki, Tempo, Prometheus, VictoriaMetrics ni Collector si no es necesario.
-- Si se exponen servicios, hacerlo detrás de Nginx con HTTPS y autenticación.
-- Mantener `auth_enabled: false` en Loki solo si está en red privada.
+Hay cuatro medidas que no conviene saltarse: cambiar `GF_SECURITY_ADMIN_PASSWORD` antes de exponer Grafana, no publicar Loki, Tempo, Prometheus, VictoriaMetrics ni el Collector si no es necesario, poner cualquier exposición detrás de un proxy con HTTPS y autenticación, y mantener `auth_enabled: false` en Loki solo mientras esté en red privada. El perfil de métricas de host suma dos consideraciones propias, ya que monta el filesystem del host y exige root: activarlo conviene solo en un entorno controlado.
 
-## Límites Actuales
+## Límites actuales
 
 | Servicio | CPU | Memoria |
 | --- | --- | --- |
 | Grafana | `0.50` | `512m` |
-| Loki | `1.00` | `1g` |
-| Prometheus | `1.00` | `1g` |
-| VictoriaMetrics | `1.00` | `1g` |
-| OTel Collector | `0.50` | `256m` |
-| Tempo | `0.50` | `512m` |
+| Loki | `0.50` | `384m` |
+| Prometheus | `0.50` | `512m` |
+| VictoriaMetrics | `0.50` | `384m` |
+| OTel Collector | `0.25` | `256m` |
+| Tempo | `0.50` | `384m` |

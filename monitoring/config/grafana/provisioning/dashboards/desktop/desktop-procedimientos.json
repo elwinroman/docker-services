@@ -1,0 +1,1211 @@
+{
+ "apiVersion": "dashboard.grafana.app/v2",
+ "kind": "Dashboard",
+ "metadata": {
+  "name": "obs-desktop-procedimientos",
+  "namespace": "default",
+  "uid": "obs-desktop-procedimientos"
+ },
+ "spec": {
+  "annotations": [
+   {
+    "kind": "AnnotationQuery",
+    "spec": {
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana",
+      "version": "v0",
+      "datasource": {
+       "name": "-- Grafana --"
+      },
+      "spec": {}
+     },
+     "enable": true,
+     "hide": true,
+     "iconColor": "rgba(0, 211, 255, 1)",
+     "name": "Annotations & Alerts",
+     "builtIn": true
+    }
+   }
+  ],
+  "cursorSync": "Off",
+  "editable": true,
+  "elements": {
+   "panel-1": {
+    "kind": "Panel",
+    "spec": {
+     "id": 1,
+     "title": "Ejecuciones",
+     "description": "Ejecuciones del procedimiento elegido en el rango, de todas las estaciones.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-3": {
+    "kind": "Panel",
+    "spec": {
+     "id": 3,
+     "title": "P99",
+     "description": "Percentil 99 de todas las ejecuciones del rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "histogram_quantile(0.99, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ms",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-4": {
+    "kind": "Panel",
+    "spec": {
+     "id": 4,
+     "title": "Errores",
+     "description": "Proporción de ejecuciones con status error sobre el total del procedimiento en el rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "(sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\",status=\"error\"}[$__range])) or vector(0)) / sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit",
+         "decimals": 2,
+         "color": {
+          "mode": "thresholds"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "yellow",
+            "value": 0.01
+           },
+           {
+            "color": "red",
+            "value": 0.05
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-5": {
+    "kind": "Panel",
+    "spec": {
+     "id": 5,
+     "title": "TPS en el tiempo",
+     "description": "TPS del procedimiento elegido: ejecuciones por segundo en cada punto del rango. Es la misma cifra del cuadro de arriba, pero minuto a minuto, y a diferencia de los percentiles esta tasa si se agrega en el tiempo. Donde no hay puntos, no hubo actividad.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum(rate(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__rate_interval]))",
+            "legendFormat": "ejecuciones/s",
+            "instant": false,
+            "range": true
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true,
+         "calcs": [
+          "lastNotNull",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "single",
+         "sort": "none"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ops",
+         "decimals": 2,
+         "min": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "#ff9830"
+         },
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 3,
+          "fillOpacity": 12,
+          "showPoints": "always",
+          "spanNulls": false,
+          "lineInterpolation": "linear",
+          "axisLabel": "ejecuciones / segundo"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-8": {
+    "kind": "Panel",
+    "spec": {
+     "id": 8,
+     "title": "Desglose por base de datos y estado",
+     "description": "Llamadas del rango agrupadas por base de datos y estado. Si el procedimiento se ejecuta contra varias bases, aquí se ve cuál concentra el volumen o los fallos.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum by (db_namespace, status) (increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [
+        {
+         "kind": "organize",
+         "spec": {
+          "options": {
+           "excludeByName": {
+            "Time": true
+           },
+           "renameByName": {
+            "db_namespace": "Base de datos",
+            "status": "Estado",
+            "Value": "Llamadas"
+           }
+          }
+         }
+        }
+       ],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "table",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+         "show": true,
+         "reducer": [
+          "sum"
+         ],
+         "countRows": false,
+         "fields": ""
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "align": "right",
+          "cellOptions": {
+           "type": "auto"
+          }
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "db_namespace"
+          },
+          "properties": [
+           {
+            "id": "custom.align",
+            "value": "left"
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Value"
+          },
+          "properties": [
+           {
+            "id": "unit",
+            "value": "short"
+           },
+           {
+            "id": "decimals",
+            "value": 0
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "panel-9": {
+    "kind": "Panel",
+    "spec": {
+     "id": 9,
+     "title": "Distribución (prueba)",
+     "description": "Matriz de tiempo contra duración: cada celda es cuántas llamadas de este procedimiento cayeron en ese tramo de tiempo. Si hay dos bloques de color, el procedimiento tiene dos velocidades; si solo hay una banda fina, el p99 es una cola suelta y no una masa.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum by (le) (rate(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__rate_interval]))",
+            "legendFormat": "__auto",
+            "instant": false,
+            "range": true,
+            "format": "heatmap"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "heatmap",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "calculation": {
+         "xBuckets": {
+          "mode": "count",
+          "value": 100
+         }
+        },
+        "color": {
+         "mode": "spectrum",
+         "scale": "linear",
+         "scheme": "Oranges",
+         "exponent": 0.5,
+         "steps": 64
+        },
+        "exemplars": {
+         "color": "rgba(255,0,0,0.7)",
+         "lineWidth": 1
+        },
+        "filterValues": {
+         "le": 0.0001
+        },
+        "yAxis": {
+         "unit": "s",
+         "axisPlacement": "left",
+         "reverse": false
+        },
+        "cellGap": 1,
+        "tooltip": {
+         "mode": "single"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-10": {
+    "kind": "Panel",
+    "spec": {
+     "id": 10,
+     "title": "Ejecuciones lentas (>200 ms)",
+     "description": "Proporcion de ejecuciones de este procedimiento que pasaron de 200 ms. Umbral fijo, no percentil: no se mueve aunque cambie el volumen.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "(1 - (sum(increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\", le=\"0.2\"}[$__range])) / sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit",
+         "decimals": 1,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-11": {
+    "kind": "Panel",
+    "spec": {
+     "id": 11,
+     "title": "% del tiempo",
+     "description": "Peso de este procedimiento sobre el tiempo total de base de datos del rango. Compara con los demas SP en el dashboard de Resumen.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "((sum(increase(core_data_access_sp_duration_seconds_sum{db_stored_procedure_name=\"$procedimiento\"}[$__range])) > 0) / scalar(sum(increase(core_data_access_sp_duration_seconds_sum{db_stored_procedure_name!=\"\"}[$__range]))))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit",
+         "decimals": 1,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-12": {
+    "kind": "Panel",
+    "spec": {
+     "id": 12,
+     "title": "P50",
+     "description": "Percentil 50 de todas las ejecuciones del rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "histogram_quantile(0.50, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ms",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-13": {
+    "kind": "Panel",
+    "spec": {
+     "id": 13,
+     "title": "P90",
+     "description": "Percentil 90 de todas las ejecuciones del rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "histogram_quantile(0.90, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ms",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-14": {
+    "kind": "Panel",
+    "spec": {
+     "id": 14,
+     "title": "P95",
+     "description": "Percentil 95 de todas las ejecuciones del rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "histogram_quantile(0.95, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ms",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   }
+  },
+  "layout": {
+   "kind": "GridLayout",
+   "spec": {
+    "items": [
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-1"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 3,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-10"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 15,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-3"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 18,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-4"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 21,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-11"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 3,
+       "width": 12,
+       "height": 10,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-5"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 12,
+       "y": 3,
+       "width": 12,
+       "height": 10,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-8"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 14,
+       "width": 24,
+       "height": 9,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-9"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 6,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-12"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 9,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-13"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 12,
+       "y": 0,
+       "width": 3,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-14"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "links": [],
+  "liveNow": false,
+  "preload": false,
+  "tags": [
+   "observability",
+   "winforms",
+   "corebank"
+  ],
+  "timeSettings": {
+   "timezone": "browser",
+   "from": "now-6h",
+   "to": "now",
+   "autoRefresh": "",
+   "autoRefreshIntervals": [
+    "5s",
+    "10s",
+    "30s",
+    "1m",
+    "5m",
+    "15m",
+    "30m",
+    "1h",
+    "2h",
+    "1d"
+   ],
+   "hideTimepicker": false,
+   "fiscalYearStartMonth": 0
+  },
+  "title": "Desktop - Procedimiento ",
+  "variables": [
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "procedimiento",
+     "current": {},
+     "label": "Procedimiento",
+     "hide": "dontHide",
+     "refresh": "onTimeRangeChanged",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "prometheus",
+      "version": "v0",
+      "datasource": {
+       "name": "PBFA97CFB590B2093"
+      },
+      "spec": {
+       "qryType": 1,
+       "query": "label_values(core_data_access_sp_duration_seconds_count, db_stored_procedure_name)",
+       "refId": "PrometheusVariableQueryEditor-VariableQuery"
+      }
+     },
+     "regex": "/^(?!unknown-service$).*/",
+     "regexApplyTo": "value",
+     "sort": "alphabeticalAsc",
+     "definition": "label_values(service_name)",
+     "options": [],
+     "multi": false,
+     "includeAll": false,
+     "allowCustomValue": false
+    }
+   },
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "servicio",
+     "current": {},
+     "label": "Servicio",
+     "hide": "dontHide",
+     "refresh": "onTimeRangeChanged",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "prometheus",
+      "version": "v0",
+      "datasource": {
+       "name": "PBFA97CFB590B2093"
+      },
+      "spec": {
+       "qryType": 1,
+       "query": "label_values(core_data_access_sp_duration_seconds_count, service_name)",
+       "refId": "PrometheusVariableQueryEditor-VariableQuery"
+      }
+     },
+     "regex": "/^(?!unknown-service$).*/",
+     "regexApplyTo": "value",
+     "sort": "alphabeticalAsc",
+     "definition": "label_values(service_name)",
+     "options": [],
+     "multi": false,
+     "includeAll": false,
+     "allowCustomValue": false
+    }
+   }
+  ],
+  "preferences": {
+   "layout": {
+    "kind": "AutoGridLayout",
+    "spec": {
+     "maxColumnCount": 3,
+     "columnWidthMode": "standard",
+     "rowHeightMode": "standard",
+     "items": []
+    }
+   }
+  }
+ }
+}

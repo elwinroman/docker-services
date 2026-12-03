@@ -3,6 +3,7 @@ apiVersion: 1
 datasources:
   - name: Prometheus
     type: prometheus
+    uid: PBFA97CFB590B2093
     access: proxy
     url: http://prometheus:9090
     isDefault: true
@@ -10,18 +11,61 @@ datasources:
 
   - name: VictoriaMetrics
     type: prometheus
+    uid: P4169E866C3094E38
     access: proxy
     url: http://victoriametrics:8428
     editable: true
 
   - name: Loki
     type: loki
+    # uid fijo: las correlaciones entre datasources se referencian por uid, no por nombre.
+    uid: P8E80F9AEF21F6940
     access: proxy
     url: http://loki:3100
     editable: true
+    jsonData:
+      # Enlace de cada registro a su traza. matcherType label lee la metadata
+      # estructurada de OTLP; el $$ evita que Grafana descarte la url al aprovisionar
+      # (con un solo $ la guarda como cadena vacia y el panel falla).
+      derivedFields:
+        - name: trace_id
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: P214B5B846CF3925F
+          url: "$${__value.raw}"
+          urlDisplayLabel: "Ver traza en Tempo"
 
   - name: Tempo
     type: tempo
+    uid: P214B5B846CF3925F
     access: proxy
     url: http://tempo:3200
     editable: true
+    jsonData:
+      # Ventana de las consultas de tags y de valores, en segundos, que alimenta el
+      # desplegable "application" de los dashboards. Con el default de Grafana
+      # (30 minutos) solo aparecen los servicios que emitieron en la última media hora.
+      # 604800 = 7 días. La fuente de verdad es este archivo: cada arranque de Grafana
+      # reescribe el datasource y descarta los cambios hechos en la interfaz.
+      # Necesario para que Grafana calcule el paso (step) de las consultas de rango.
+      # Sin esta clave, el editor de TraceQL falla con "Invalid interval string".
+      timeInterval: 15s
+      timeRangeForTags: 604800
+      # Desde un span, abrir los logs de ese trace en Loki (boton "Logs" del span).
+      # Sin spanStartTimeShift/spanEndTimeShift: Grafana los parsea como intervalo y con
+      # el valor "0" rompia la vista de traza con "Invalid interval string". Se omiten y
+      # Grafana aplica su default interno.
+      tracesToLogs:
+        datasourceUid: P8E80F9AEF21F6940
+        tags: []
+        filterByTraceID: true
+        filterBySpanID: false
+
+  - name: Infinity
+    type: yesoreyeram-infinity-datasource
+    uid: PD0067CAD9A63E081
+    access: proxy
+    editable: true
+    # URL base obligatoria: la variable "endpoint" del dashboard de trazas consulta
+    # rutas relativas (/api/v2/search/tag/trace:rootName/values), y sin base no resuelve.
+    url: http://tempo:3200

@@ -1,0 +1,796 @@
+{
+ "apiVersion": "dashboard.grafana.app/v2",
+ "kind": "Dashboard",
+ "metadata": {
+  "name": "obs-desktop-accion",
+  "namespace": "default",
+  "uid": "obs-desktop-accion"
+ },
+ "spec": {
+  "annotations": [
+   {
+    "kind": "AnnotationQuery",
+    "spec": {
+     "query": {
+      "kind": "DataQuery",
+      "group": "grafana",
+      "version": "v0",
+      "datasource": {
+       "name": "-- Grafana --"
+      },
+      "spec": {}
+     },
+     "enable": true,
+     "hide": true,
+     "iconColor": "rgba(0, 211, 255, 1)",
+     "name": "Annotations & Alerts",
+     "builtIn": true
+    }
+   }
+  ],
+  "cursorSync": "Off",
+  "editable": true,
+  "elements": {
+   "panel-1": {
+    "kind": "Panel",
+    "spec": {
+     "id": 1,
+     "title": "Eventos",
+     "description": "Interacciones registradas del formulario elegido en el rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum(increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range]))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-2": {
+    "kind": "Panel",
+    "spec": {
+     "id": 2,
+     "title": "TPS",
+     "description": "Transactions per second de este formulario: eventos por segundo durante el rango. Como todo este dashboard mide interfaz, aqui TPS siempre se refiere a eventos, no a ejecuciones de base de datos.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "(sum(increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range])) / $__range_s)",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "ops",
+         "decimals": 3,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-3": {
+    "kind": "Panel",
+    "spec": {
+     "id": 3,
+     "title": "Aperturas (load)",
+     "description": "Proporcion de eventos que son aperturas de este formulario frente a interacciones (click, enter).",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "((sum(increase(core_ui_event_count_total{ui_form=\"$formulario\", ui_event=\"load\"}[$__range])) or vector(0)) / (sum(increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range])) or vector(1)))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit",
+         "decimals": 1,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-4": {
+    "kind": "Panel",
+    "spec": {
+     "id": 4,
+     "title": "Controles distintos",
+     "description": "Botones y campos de este formulario que recibieron eventos en el rango.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "count(count by (ui_control) (increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range])))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "stat",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "decimals": 0,
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           }
+          ]
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-5": {
+    "kind": "Panel",
+    "spec": {
+     "id": 5,
+     "title": "Eventos por minuto",
+     "description": "Volumen de interacciones de este formulario por minuto, separado por tipo. La barra muestra cuanto se uso y de que forma en cada minuto.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "sum by (ui_event) (increase(core_ui_event_count_total{ui_form=\"$formulario\"}[1m]))",
+            "legendFormat": "{{ui_event}}",
+            "instant": false,
+            "range": true
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true,
+         "calcs": [
+          "lastNotNull",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "decimals": 0,
+         "color": {
+          "mode": "palette-classic"
+         },
+         "custom": {
+          "drawStyle": "bars",
+          "fillOpacity": 80,
+          "lineWidth": 0,
+          "showPoints": "never",
+          "spanNulls": false,
+          "stacking": {
+           "mode": "normal",
+           "group": "A"
+          },
+          "axisLabel": "eventos / minuto"
+         }
+        },
+        "overrides": []
+       }
+      }
+     }
+    }
+   },
+   "panel-7": {
+    "kind": "Panel",
+    "spec": {
+     "id": 7,
+     "title": "Controles de este formulario",
+     "description": "Botones y campos con mas eventos y su participacion sobre los eventos del formulario elegido. Los eventos de tipo load no llevan control y no aparecen aqui.",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "topk(15, sum by (ui_control) (increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range])))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "A",
+          "hidden": false
+         }
+        },
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "PBFA97CFB590B2093"
+           },
+           "spec": {
+            "editorMode": "code",
+            "expr": "((sum by (ui_control) (increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range])) > 0) / scalar(sum(increase(core_ui_event_count_total{ui_form=\"$formulario\"}[$__range]))))",
+            "legendFormat": "__auto",
+            "instant": true,
+            "range": false,
+            "format": "table"
+           }
+          },
+          "refId": "B",
+          "hidden": false
+         }
+        }
+       ],
+       "transformations": [
+        {
+         "kind": "joinByField",
+         "spec": {
+          "options": {
+           "byField": "ui_control",
+           "mode": "inner"
+          }
+         }
+        },
+        {
+         "kind": "organize",
+         "spec": {
+          "options": {
+           "excludeByName": {
+            "Time": true,
+            "Time 1": true
+           },
+           "renameByName": {
+            "ui_control": "Control",
+            "Value #A": "Eventos",
+            "Value #B": "% del total"
+           },
+           "indexByName": {
+            "ui_control": 0,
+            "Value #A": 1,
+            "Value #B": 2
+           }
+          }
+         }
+        },
+        {
+         "kind": "sortBy",
+         "spec": {
+          "options": {
+           "fields": {},
+           "sort": [
+            {
+             "field": "Eventos",
+             "desc": true
+            }
+           ]
+          }
+         }
+        }
+       ],
+       "queryOptions": {}
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "table",
+      "version": "13.3.0",
+      "spec": {
+       "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+         "show": false,
+         "reducer": [
+          "sum"
+         ],
+         "countRows": false,
+         "fields": ""
+        }
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "decimals": 0,
+         "custom": {
+          "align": "right",
+          "cellOptions": {
+           "type": "auto"
+          }
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "ui_control"
+          },
+          "properties": [
+           {
+            "id": "custom.align",
+            "value": "left"
+           },
+           {
+            "id": "custom.width",
+            "value": 360
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "% del total"
+          },
+          "properties": [
+           {
+            "id": "unit",
+            "value": "percentunit"
+           },
+           {
+            "id": "decimals",
+            "value": 1
+           },
+           {
+            "id": "custom.width",
+            "value": 120
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "layout": {
+   "kind": "GridLayout",
+   "spec": {
+    "items": [
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 0,
+       "width": 4,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-1"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 4,
+       "y": 0,
+       "width": 4,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-2"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 8,
+       "y": 0,
+       "width": 4,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-3"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 12,
+       "y": 0,
+       "width": 4,
+       "height": 3,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-4"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 3,
+       "width": 24,
+       "height": 9,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-5"
+       }
+      }
+     },
+     {
+      "kind": "GridLayoutItem",
+      "spec": {
+       "x": 0,
+       "y": 12,
+       "width": 24,
+       "height": 9,
+       "element": {
+        "kind": "ElementReference",
+        "name": "panel-7"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "links": [],
+  "liveNow": false,
+  "preload": false,
+  "tags": [
+   "observability",
+   "desktop",
+   "corebank"
+  ],
+  "timeSettings": {
+   "timezone": "browser",
+   "from": "now-6h",
+   "to": "now",
+   "autoRefresh": "",
+   "autoRefreshIntervals": [
+    "5s",
+    "10s",
+    "30s",
+    "1m",
+    "5m",
+    "15m",
+    "30m",
+    "1h",
+    "2h",
+    "1d"
+   ],
+   "hideTimepicker": false,
+   "fiscalYearStartMonth": 0
+  },
+  "title": "Desktop - Acción",
+  "variables": [
+   {
+    "kind": "QueryVariable",
+    "spec": {
+     "name": "formulario",
+     "current": {},
+     "label": "Formulario",
+     "hide": "dontHide",
+     "refresh": "onTimeRangeChanged",
+     "skipUrlSync": false,
+     "query": {
+      "kind": "DataQuery",
+      "group": "prometheus",
+      "version": "v0",
+      "datasource": {
+       "name": "PBFA97CFB590B2093"
+      },
+      "spec": {
+       "qryType": 1,
+       "query": "label_values(core_ui_event_count_total, ui_form)",
+       "refId": "PrometheusVariableQueryEditor-VariableQuery",
+       "datasource": {
+        "name": "PBFA97CFB590B2093"
+       }
+      }
+     },
+     "regex": "/^(?!unknown-service$).*/",
+     "regexApplyTo": "value",
+     "sort": "alphabeticalAsc",
+     "definition": "label_values(service_name)",
+     "options": [],
+     "multi": false,
+     "includeAll": false,
+     "allowCustomValue": false
+    }
+   }
+  ],
+  "preferences": {
+   "layout": {
+    "kind": "AutoGridLayout",
+    "spec": {
+     "maxColumnCount": 3,
+     "columnWidthMode": "standard",
+     "rowHeightMode": "standard",
+     "items": []
+    }
+   }
+  }
+ }
+}

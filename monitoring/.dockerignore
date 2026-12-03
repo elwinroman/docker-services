@@ -1,0 +1,10 @@
+# El contexto de build solo necesita los plugins que se incluyen en la imagen.
+# Sin esto, cada build arrastra config/grafana/plugins completo (cientos de MB),
+# los backups de exports/ y los volúmenes locales.
+*
+!config/grafana/plugins/yesoreyeram-infinity-datasource
+!config/grafana/plugins/grafana-exploretraces-app
+!config/grafana/plugins/grafana-lokiexplore-app
+!config/grafana/plugins/grafana-metricsdrilldown-app
+!config/grafana/plugins/grafana-pyroscope-app
+!config/grafana/plugins/grafana-advisor-app

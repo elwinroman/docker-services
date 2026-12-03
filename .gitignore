@@ -4,6 +4,9 @@
 .codegraph/
 aws/.env
 grafana-data/*
+monitoring/exports/
+monitoring/config/grafana/plugins/
 influxdb2-data/*
 volumes-loki/*
 mongodb4/mongodb-keyfile
+odd/

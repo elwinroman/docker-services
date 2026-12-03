@@ -1,9 +1,12 @@
 #!/bin/bash
-# Reinicia datos de métricas y logs del stack de monitoreo.
+# Reinicia datos de métricas, trazas y logs del stack de monitoreo.
 #
-# Borra los volúmenes de Prometheus, VictoriaMetrics y Loki, pero conserva:
+# Borra los volúmenes de Prometheus, VictoriaMetrics, Loki y Tempo, pero conserva:
 # - Grafana dashboards/configuración
-# - Tempo traces
+#
+# También reinicia el collector, porque el acumulado de delta_to_cumulative vive en su
+# memoria: sin reiniciarlo, el total seguiría sumando desde el valor que ya tenía antes
+# de borrar los volúmenes y los paneles mostrarían cifras viejas.
 #
 # Uso:
 #   bash 04_reset_metrics.sh
@@ -13,17 +16,20 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
 
-echo ">>> Deteniendo servicios que usan volúmenes de métricas/logs..."
-docker compose stop prometheus victoriametrics loki
+echo ">>> Deteniendo servicios que usan volúmenes de datos..."
+docker compose stop prometheus victoriametrics loki tempo
 
 echo ">>> Eliminando contenedores detenidos para liberar volúmenes..."
-docker compose rm -f prometheus victoriametrics loki
+docker compose rm -f prometheus victoriametrics loki tempo
 
-echo ">>> Eliminando volúmenes de métricas/logs..."
-docker volume rm monitoring_prometheus-data monitoring_victoriametrics-data monitoring_loki-data
+echo ">>> Eliminando volúmenes de métricas, trazas y logs..."
+docker volume rm monitoring_prometheus-data monitoring_victoriametrics-data monitoring_loki-data monitoring_tempo-data
 
-echo ">>> Levantando servicios de métricas/logs..."
-docker compose up -d prometheus victoriametrics loki
+echo ">>> Reiniciando el collector para descartar el acumulado delta..."
+docker compose restart otel-collector
 
-echo ">>> Métricas y logs reiniciados. Estado actual:"
-docker compose ps prometheus victoriametrics loki
+echo ">>> Levantando servicios de datos..."
+docker compose up -d prometheus victoriametrics loki tempo
+
+echo ">>> Métricas, trazas y logs reiniciados. Estado actual:"
+docker compose ps prometheus victoriametrics loki tempo otel-collector

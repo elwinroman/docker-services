@@ -47,6 +47,11 @@ services:
       ALLOW_PLAINTEXT_LISTENER: "yes"
     volumes:
       - kafka_data:/bitnami/kafka
+    networks:
+      default:
+      fabric:
+        aliases:
+          - kafka
     mem_limit: 1g
     cpus: 1.00
     deploy:
@@ -64,6 +69,36 @@ services:
       start_period: 60s
       retries: 5
     restart: unless-stopped
+
+  kafka-ui:
+    image: ${KAFKA_UI_IMAGE:-kafbat/kafka-ui:v1.5.0}
+    container_name: ${KAFKA_UI_CONTAINER_NAME:-kafka_ui_instance}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_UI_PORT:-8090}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: ${KAFKA_UI_CLUSTER_NAME:-local}
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      AUTH_TYPE: DISABLED
+    mem_limit: 512m
+    cpus: 0.50
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    networks:
+      default:
+    restart: unless-stopped
+
+networks:
+  fabric:
+    external: true
 
 volumes:
   kafka_data:

@@ -1,0 +1,50 @@
+# Shared RabbitMQ broker for multiple stacks.
+# It is only reachable through the external "rabbitmq" network, so the AMQP
+# port (5672) is intentionally NOT published to the host. Consuming services
+# attach to the network and connect to the "rabbitmq" hostname.
+services:
+  rabbitmq:
+    image: rabbitmq:${RABBITMQ_VERSION}
+    container_name: ${RABBITMQ_CONTAINER_NAME}
+    hostname: ${RABBITMQ_HOSTNAME}
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+    env_file:
+      - .env
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    expose:
+      - "5672"
+    # Management UI (15672) is not published by default. To use it, enable it
+    # temporarily and bind it to localhost only, then remove it again:
+    # ports:
+    #   - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT}:15672"
+    networks:
+      - rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+    name: ${RABBITMQ_DATA_VOLUME}
+    driver: local
+
+networks:
+  rabbitmq:
+    name: rabbitmq
+    external: true
