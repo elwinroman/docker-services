@@ -54,7 +54,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range]))",
+                        "expr": "sum(\n  increase(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n    }[$__range]\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -128,7 +128,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "count(count by (db_stored_procedure_name) (increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range])))",
+                        "expr": "count(\n  count by (\n    db_stored_procedure_name\n  ) (\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -202,7 +202,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",status=\"error\"}[$__range])) or vector(0)) / sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range]))",
+                        "expr": "(\n  sum(\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",status=\"error\"\n      }[$__range]\n    )\n  ) or vector(\n    0\n  )\n) / sum(\n  increase(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n    }[$__range]\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -292,7 +292,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "1 - (sum(increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\",le=\"0.1\"}[$__range])) / sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range])))",
+                        "expr": "1 - (\n  sum(\n    increase(\n      core_data_access_sp_duration_seconds_bucket{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\",le=\"0.1\"\n      }[$__range]\n    )\n  ) / sum(\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -384,7 +384,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (ui_event) (rate(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__rate_interval]))",
+                        "expr": "sum by (\n  ui_event\n) (\n  rate(\n    core_ui_event_count_total{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n    }[$__rate_interval]\n  )\n)",
                         "legendFormat": "UI · {{ui_event}}",
                         "instant": false,
                         "range": true
@@ -406,7 +406,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(rate(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__rate_interval]))",
+                        "expr": "sum(\n  rate(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n    }[$__rate_interval]\n  )\n)",
                         "legendFormat": "procedimientos",
                         "instant": false,
                         "range": true
@@ -528,7 +528,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "topk(10, sum by (db_stored_procedure_name) (increase(core_data_access_sp_duration_seconds_sum{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range])))",
+                        "expr": "topk(\n  10, sum by (\n    db_stored_procedure_name\n  ) (\n    increase(\n      core_data_access_sp_duration_seconds_sum{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -553,7 +553,7 @@
                 "orientation": "horizontal",
                 "showUnfilled": true,
                 "valueMode": "color",
-                "namePlacement": "left",
+                "namePlacement": "top",
                 "sizing": "auto",
                 "reduceOptions": {
                   "calcs": [
@@ -600,7 +600,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "topk(10, (histogram_quantile(0.95, sum by (db_stored_procedure_name, le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range]))) > 0) * 1000)",
+                        "expr": "topk(\n  10, (\n    histogram_quantile(\n      0.95, sum by (\n        db_stored_procedure_name, le\n      ) (\n        increase(\n          core_data_access_sp_duration_seconds_bucket{\n            service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n          }[$__range]\n        )\n      )\n    ) > 0\n  ) * 1000\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -623,7 +623,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(sum by (db_stored_procedure_name) (increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range])) > 0)",
+                        "expr": "(\n  sum by (\n    db_stored_procedure_name\n  ) (\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  ) > 0\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -744,10 +744,6 @@
                         "value": 0
                       },
                       {
-                        "id": "custom.width",
-                        "value": 120
-                      },
-                      {
                         "id": "custom.cellOptions",
                         "value": {
                           "type": "color-background",
@@ -784,6 +780,10 @@
                       {
                         "id": "custom.align",
                         "value": "right"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
                       }
                     ]
                   },
@@ -802,12 +802,12 @@
                         "value": 0
                       },
                       {
-                        "id": "custom.width",
-                        "value": 130
-                      },
-                      {
                         "id": "custom.align",
                         "value": "right"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
                       }
                     ]
                   }
@@ -840,7 +840,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range]))",
+                        "expr": "sum(\n  increase(\n    core_ui_event_count_total{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n    }[$__range]\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -915,7 +915,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "count(count by (ui_form) (increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range])))",
+                        "expr": "count(\n  count by (\n    ui_form\n  ) (\n    increase(\n      core_ui_event_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -990,7 +990,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(sum(increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range])) / $__range_s)",
+                        "expr": "(\n  sum(\n    increase(\n      core_ui_event_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  ) / $__range_s\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -1065,7 +1065,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "topk(10, sum by (ui_form) (increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range])))",
+                        "expr": "topk(\n  10, sum by (\n    ui_form\n  ) (\n    increase(\n      core_ui_event_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -1088,7 +1088,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "((sum by (ui_form) (increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range])) > 0) / scalar(sum(increase(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\"}[$__range]))))",
+                        "expr": "(\n  (\n    sum by (\n      ui_form\n    ) (\n      increase(\n        core_ui_event_count_total{\n          service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    ) > 0\n  ) / scalar(\n    sum(\n      increase(\n        core_ui_event_count_total{\n          service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -1193,12 +1193,12 @@
                         "value": 1
                       },
                       {
-                        "id": "custom.width",
-                        "value": 110
-                      },
-                      {
                         "id": "custom.align",
                         "value": "right"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
                       }
                     ]
                   },
@@ -1221,10 +1221,6 @@
                     },
                     "properties": [
                       {
-                        "id": "custom.width",
-                        "value": 100
-                      },
-                      {
                         "id": "custom.align",
                         "value": "right"
                       },
@@ -1235,6 +1231,10 @@
                       {
                         "id": "decimals",
                         "value": 0
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
                       }
                     ]
                   }
@@ -1268,7 +1268,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "sum(count_over_time({service_name=\"SolIntEls\",deployment_environment=~\"$environment\"} | severity_text=\"Error\" [$__range]))",
+                        "expr": "sum(\n  count_over_time(\n    {\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n    } | severity_text=\"Error\" [$__range]\n  )\n)",
                         "queryType": "instant"
                       }
                     },
@@ -1356,7 +1356,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "topk(10, sum by (db_stored_procedure_name) (increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"}[$__range])))",
+                        "expr": "topk(\n  10, sum by (\n    db_stored_procedure_name\n  ) (\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -1381,7 +1381,7 @@
                 "orientation": "horizontal",
                 "showUnfilled": true,
                 "valueMode": "color",
-                "namePlacement": "left",
+                "namePlacement": "top",
                 "sizing": "auto",
                 "reduceOptions": {
                   "calcs": [
@@ -1533,7 +1533,7 @@
               "x": 0,
               "y": 14,
               "width": 12,
-              "height": 9,
+              "height": 14,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-26"
@@ -1546,7 +1546,7 @@
               "x": 12,
               "y": 14,
               "width": 12,
-              "height": 9,
+              "height": 14,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-10"
@@ -1557,9 +1557,9 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 23,
+              "y": 28,
               "width": 12,
-              "height": 9,
+              "height": 14,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-13"
@@ -1570,9 +1570,9 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 12,
-              "y": 23,
+              "y": 28,
               "width": 12,
-              "height": 9,
+              "height": 14,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-29"
@@ -1584,14 +1584,17 @@
     },
     "links": [
       {
-        "title": "Detalle por procedimiento",
-        "type": "link",
-        "url": "/d/obs-desktop-detalle",
-        "icon": "external link",
-        "tooltip": "",
-        "targetBlank": false,
+        "title": "Ir a dashboard",
+        "type": "dashboards",
+        "tags": [
+          "corebank"
+        ],
+        "asDropdown": true,
         "includeVars": true,
-        "keepTime": true
+        "keepTime": true,
+        "targetBlank": false,
+        "tooltip": "Otros dashboards de Corebank: resumen, detalle, acciones y procedimientos",
+        "icon": "dashboard"
       }
     ],
     "liveNow": false,
