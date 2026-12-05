@@ -164,13 +164,27 @@ Se define en `compose.yml` y `config/tempo.yml`, y persiste en `tempo-data:/var/
 
 ## Decisiones de diseño
 
-Esta sección explica el *por qué* de las partes del Collector que parecen redundantes. Los comentarios en los dos archivos del Collector (`otel-collector-config.yml` y `otel-collector-host.yml`) solo apuntan aquí: el detalle de diseño vive en un único lugar.
+Esta sección explica el *por qué* de las partes que parecen redundantes o arbitrarias. Los comentarios en los dos archivos del Collector (`otel-collector-config.yml` y `otel-collector-host.yml`) y en `loki-config.yml` solo apuntan aquí: el detalle de diseño vive en un único lugar.
 
 ### Cardinalidad en escritorio
 
 CoreBank se ejecuta en el equipo de cada usuario, así que cualquier etiqueta que identifique a la máquina convierte cada métrica en una serie por PC: 194 procedimientos con 20 cortes ya son 4.200 series con una sola máquina, y 250 equipos multiplican ese volumen por 250. Por eso hay dos piezas que parecen duplicadas y no lo son. `transform/metricas` borra `service.instance.id` solo en métricas, porque el exportador de Prometheus deriva siempre los labels reservados `job` e `instance` desde `service.name` y `service.instance.id`, sin importar `resource_constant_labels`: sin ese paso, el GUID de cada arranque de cada PC entra como label `instance`. Y `resource_constant_labels` enumera las etiquetas una por una en lugar de usar `"*"`, porque con `"*"` también entraban `service.instance.id` y `host.name`.
 
-Trazas y logs conservan ambas etiquetas, que es donde sí sirve saber en qué equipo ocurrió algo. **Si agregas una etiqueta de identidad por máquina a las métricas, la corrección se pierde.**
+Trazas y logs conservan ambos datos, que es donde sí sirve saber en qué equipo ocurrió algo, pero en Loki ya no como labels indexados. **Si agregas una etiqueta de identidad por máquina a las métricas, la corrección se pierde.**
+
+### Índice de streams en Loki
+
+En Loki un label de stream es una entrada de índice, así que la cardinalidad se paga igual que en Prometheus. `service.instance.id` es un GUID que el SDK de OpenTelemetry genera en cada arranque del proceso: no identifica al equipo ni al usuario, identifica esa ejecución. Como label abría un stream por apertura de la aplicación en cada PC, sin techo: mil equipos que abren cinco veces al día son unos cinco mil streams diarios. Se observaron tres GUIDs distintos en 24 horas con una sola máquina.
+
+Por eso `limits_config.otlp_config` deja indexados solo `service.name` y `deployment.environment`, y guarda `service.instance.id` como metadata estructurada: se puede filtrar con `| service_instance_id="…"` sin crear un stream por arranque.
+
+**`ignore_defaults: true` no es opcional.** Loki evalúa sus reglas de promoción por defecto *antes* que las del archivo, así que declarar únicamente la regla de `structured_metadata` no basta: el atributo sigue entrando como label. Hay que apagar los defaults y enumerar explícitamente lo que sí se indexa. Se comprobó empíricamente: sin ese flag, un registro de prueba seguía apareciendo con el GUID en los labels indexados.
+
+Consecuencias que conviene tener presentes:
+
+- **`host.name` tampoco se indexa.** Queda como metadata, así que un panel de errores por equipo con `sum by (host_name)` no es posible todavía: las agregaciones sobre logs necesitan labels. Si ese panel se necesita, se añade `host.name` a la lista de `index_label`; su cardinalidad está acotada por el parque de máquinas, no por arranques. Añadir un label después es barato; quitarlo de un índice ya inflado, no.
+- **Los streams antiguos no se reescriben.** Durante la ventana de retención conviven registros con el GUID como label y registros con él como metadata. Un selector `{service_instance_id="…"}` solo encuentra los antiguos.
+- **`query_range` mezcla la metadata estructurada en el objeto `stream` de la respuesta.** Ver `service_instance_id` ahí no significa que esté indexado. Para comprobarlo de verdad: `/loki/api/v1/series`, `/loki/api/v1/label/<nombre>/values` y probar el selector por label.
 
 ### Contadores que se reinician
 

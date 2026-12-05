@@ -43,11 +43,18 @@ processors:
         # Una por una: strict no admite comodines, y solo se listan las familias que emite
         # CoreBank para no gastar entradas de max_streams. Los gauge nunca entran.
         - core.ui_event.count
+        # Contador de errores de la aplicación. Sin etiquetas de negocio: una serie por
+        # servicio y entorno, así que apenas gasta entradas de max_streams.
+        # todavía no se usa la métrica, comentado
+        # - core.error.count
   delta_to_cumulative:
     # El acumulado vive aquí, no en la aplicación: un escritorio puede estar días cerrado
     # y un max_stale corto descartaría el total entre sesiones.
+    # max_streams debe cubrir la unión de todos los equipos: UI (formularios x controles x
+    # eventos) más la familia de procedimientos. Con ~2000 SPs reales y ~2900 combinaciones
+    # de UI, 5000 se queda corto y el desborde no avisa.
     max_stale: 168h
-    max_streams: 5000
+    max_streams: 15000
 
 exporters:
   prometheus:
