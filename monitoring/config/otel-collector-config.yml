@@ -39,14 +39,22 @@ processors:
       match_type: strict
       metrics:
         - core.data_access.sp.duration
-        - db.client.operation.duration
+        # db.client.operation.duration quedó fuera: medía la misma llamada SQL que la de arriba.
+        # Desde 2.0.0 la del SDK lleva el código de error y el tipo de excepción, y es la que leen
+        # los paneles de escritorio. La estándar sigue exportándose; solo deja de acumularse entre
+        # reinicios, que es lo que necesitan los procesos de escritorio, no los de web.
         # Una por una: strict no admite comodines, y solo se listan las familias que emite
         # CoreBank para no gastar entradas de max_streams. Los gauge nunca entran.
         - core.ui_event.count
+        # Cuánto tardó el trabajo de cada gesto: el insert de un btnGrabar, la búsqueda de un
+        # cliente. Mismas etiquetas que el contador, así que no añade combinaciones nuevas.
+        - core.ui_event.duration
         # Contador de errores de la aplicación. Sin etiquetas de negocio: una serie por
         # servicio y entorno, así que apenas gasta entradas de max_streams.
-        # todavía no se usa la métrica, comentado
-        # - core.error.count
+        - core.error.count
+        # Operaciones de negocio disparadas desde la interfaz. Sin esto el acumulado
+        # se reinicia en cada apertura de la aplicación de escritorio.
+        - core.ui_operation.duration
   delta_to_cumulative:
     # El acumulado vive aquí, no en la aplicación: un escritorio puede estar días cerrado
     # y un max_stale corto descartaría el total entre sesiones.
