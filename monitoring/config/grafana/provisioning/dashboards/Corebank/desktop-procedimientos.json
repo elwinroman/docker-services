@@ -54,7 +54,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
+                        "expr": "sum(\n  increase(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"\n    }[$__range]\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -110,7 +110,7 @@
         "spec": {
           "id": 3,
           "title": "P99",
-          "description": "Percentil 99 de todas las ejecuciones del rango.",
+          "description": "Percentil 99 de todas las ejecuciones del rango. Si en el rango no hubo ejecuciones, no muestra cifra en lugar de un cero que engañaría.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -128,7 +128,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "histogram_quantile(0.99, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+                        "expr": "((histogram_quantile(0.99, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range])))) * 1000)\nand\n((sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range]))) > 0)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -149,7 +149,7 @@
             "version": "13.3.0",
             "spec": {
               "options": {
-                "colorMode": "none",
+                "colorMode": "background",
                 "graphMode": "none",
                 "justifyMode": "auto",
                 "orientation": "auto",
@@ -162,15 +162,32 @@
                 },
                 "showPercentChange": false,
                 "textMode": "value",
-                "wideLayout": true
+                "wideLayout": true,
+                "noValue": "sin ejecuciones"
               },
               "fieldConfig": {
                 "defaults": {
                   "unit": "ms",
                   "decimals": 0,
                   "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "yellow",
+                        "value": 100
+                      },
+                      {
+                        "color": "red",
+                        "value": 1000
+                      }
+                    ]
                   }
                 },
                 "overrides": []
@@ -184,7 +201,7 @@
         "spec": {
           "id": 4,
           "title": "Errores",
-          "description": "Proporción de ejecuciones con status error sobre el total del procedimiento en el rango.",
+          "description": "Ejecuciones que terminaron con status error en el rango. Se muestra el número, no la proporción: con miles de ejecuciones un porcentaje bajo esconde fallos reales, y cualquier fallo de este procedimiento es serio.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -202,7 +219,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\",status=\"error\"}[$__range])) or vector(0)) / sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
+                        "expr": "sum(\n  increase(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",status=\"error\",deployment_environment=~\"$environment\"\n    }[$__range]\n  )\n) or vector(0)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -240,8 +257,8 @@
               },
               "fieldConfig": {
                 "defaults": {
-                  "unit": "percentunit",
-                  "decimals": 2,
+                  "unit": "short",
+                  "decimals": 0,
                   "color": {
                     "mode": "thresholds"
                   },
@@ -253,12 +270,8 @@
                         "value": null
                       },
                       {
-                        "color": "yellow",
-                        "value": 0.01
-                      },
-                      {
                         "color": "red",
-                        "value": 0.05
+                        "value": 1
                       }
                     ]
                   }
@@ -292,7 +305,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(rate(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__rate_interval]))",
+                        "expr": "sum(\n  rate(\n    core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"\n    }[$__rate_interval]\n  )\n)",
                         "legendFormat": "ejecuciones/s",
                         "instant": false,
                         "range": true
@@ -338,12 +351,13 @@
                   },
                   "custom": {
                     "drawStyle": "line",
-                    "lineWidth": 3,
-                    "fillOpacity": 12,
-                    "showPoints": "always",
+                    "lineWidth": 1,
+                    "fillOpacity": 8,
+                    "showPoints": "auto",
                     "spanNulls": false,
                     "lineInterpolation": "linear",
-                    "axisLabel": "ejecuciones / segundo"
+                    "axisLabel": "ejecuciones / segundo",
+                    "axisWidth": 64
                   },
                   "thresholds": {
                     "mode": "absolute",
@@ -356,122 +370,6 @@
                   }
                 },
                 "overrides": []
-              }
-            }
-          }
-        }
-      },
-      "panel-8": {
-        "kind": "Panel",
-        "spec": {
-          "id": 8,
-          "title": "Desglose por base de datos y estado",
-          "description": "Llamadas del rango agrupadas por base de datos y estado. Si el procedimiento se ejecuta contra varias bases, aquí se ve cuál concentra el volumen o los fallos.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "sum by (db_namespace, status) (increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false,
-                        "format": "table"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [
-                {
-                  "kind": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {
-                        "Time": true
-                      },
-                      "renameByName": {
-                        "db_namespace": "Base de datos",
-                        "status": "Estado",
-                        "Value": "Llamadas"
-                      }
-                    }
-                  }
-                }
-              ],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "table",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "showHeader": true,
-                "cellHeight": "sm",
-                "footer": {
-                  "show": true,
-                  "reducer": [
-                    "sum"
-                  ],
-                  "countRows": false,
-                  "fields": ""
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "custom": {
-                    "align": "right",
-                    "cellOptions": {
-                      "type": "auto"
-                    }
-                  }
-                },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "db_namespace"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.align",
-                        "value": "left"
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Value"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "short"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 0
-                      }
-                    ]
-                  }
-                ]
               }
             }
           }
@@ -481,8 +379,8 @@
         "kind": "Panel",
         "spec": {
           "id": 9,
-          "title": "Distribución (prueba)",
-          "description": "Matriz de tiempo contra duración: cada celda es cuántas llamadas de este procedimiento cayeron en ese tramo de tiempo. Si hay dos bloques de color, el procedimiento tiene dos velocidades; si solo hay una banda fina, el p99 es una cola suelta y no una masa.",
+          "title": "Latencia en el tiempo",
+          "description": "Percentiles de duración por intervalo: p50 es lo que vive la mitad de las llamadas, p95 y p99 muestran la cola. Si p99 sube y p50 no, unas pocas llamadas se están alargando; si suben las dos, todo el procedimiento va más lento.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -491,6 +389,8 @@
                 {
                   "kind": "PanelQuery",
                   "spec": {
+                    "refId": "A",
+                    "hidden": false,
                     "query": {
                       "kind": "DataQuery",
                       "group": "prometheus",
@@ -500,15 +400,56 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (le) (rate(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__rate_interval]))",
-                        "legendFormat": "__auto",
+                        "legendFormat": "p50",
                         "instant": false,
                         "range": true,
-                        "format": "heatmap"
+                        "expr": "histogram_quantile(0.50,\n  sum by (le) (\n    rate(core_data_access_sp_duration_seconds_bucket{\n      service_name=\"SolIntEls\",\n      db_stored_procedure_name=~\"$procedimiento\",\n      deployment_environment=~\"$environment\"\n    }[$__rate_interval])\n  )\n) * 1000"
                       }
-                    },
-                    "refId": "A",
-                    "hidden": false
+                    }
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "B",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "legendFormat": "p95",
+                        "instant": false,
+                        "range": true,
+                        "expr": "histogram_quantile(0.95,\n  sum by (le) (\n    rate(core_data_access_sp_duration_seconds_bucket{\n      service_name=\"SolIntEls\",\n      db_stored_procedure_name=~\"$procedimiento\",\n      deployment_environment=~\"$environment\"\n    }[$__rate_interval])\n  )\n) * 1000"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "C",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "legendFormat": "p99",
+                        "instant": false,
+                        "range": true,
+                        "expr": "histogram_quantile(0.99,\n  sum by (le) (\n    rate(core_data_access_sp_duration_seconds_bucket{\n      service_name=\"SolIntEls\",\n      db_stored_procedure_name=~\"$procedimiento\",\n      deployment_environment=~\"$environment\"\n    }[$__rate_interval])\n  )\n) * 1000"
+                      }
+                    }
                   }
                 }
               ],
@@ -518,43 +459,116 @@
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "heatmap",
+            "group": "timeseries",
             "version": "13.3.0",
             "spec": {
               "options": {
-                "calculation": {
-                  "xBuckets": {
-                    "mode": "count",
-                    "value": 100
-                  }
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true,
+                  "calcs": [
+                    "lastNotNull",
+                    "max"
+                  ]
                 },
-                "color": {
-                  "mode": "spectrum",
-                  "scale": "linear",
-                  "scheme": "Oranges",
-                  "exponent": 0.5,
-                  "steps": 64
-                },
-                "exemplars": {
-                  "color": "rgba(255,0,0,0.7)",
-                  "lineWidth": 1
-                },
-                "filterValues": {
-                  "le": 0.0001
-                },
-                "yAxis": {
-                  "unit": "s",
-                  "axisPlacement": "left",
-                  "reverse": false
-                },
-                "cellGap": 1,
                 "tooltip": {
-                  "mode": "single"
+                  "mode": "multi",
+                  "sort": "desc"
                 }
               },
               "fieldConfig": {
-                "defaults": {},
-                "overrides": []
+                "defaults": {
+                  "unit": "ms",
+                  "decimals": 0,
+                  "min": 0,
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "fillOpacity": 0,
+                    "showPoints": "never",
+                    "spanNulls": true,
+                    "lineInterpolation": "linear",
+                    "axisLabel": "milisegundos",
+                    "stacking": {
+                      "mode": "none",
+                      "group": "A"
+                    },
+                    "axisWidth": 64
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "p50"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "#73BF69"
+                        }
+                      },
+                      {
+                        "id": "custom.lineWidth",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "p95"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "#FF9830"
+                        }
+                      },
+                      {
+                        "id": "custom.lineWidth",
+                        "value": 3
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "p99"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "#F2495C"
+                        }
+                      },
+                      {
+                        "id": "custom.lineWidth",
+                        "value": 1
+                      },
+                      {
+                        "id": "custom.lineStyle",
+                        "value": {
+                          "fill": "dash",
+                          "dash": [
+                            6,
+                            6
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -564,8 +578,8 @@
         "kind": "Panel",
         "spec": {
           "id": 10,
-          "title": "Ejecuciones lentas (>200 ms)",
-          "description": "Proporcion de ejecuciones de este procedimiento que pasaron de 200 ms. Umbral fijo, no percentil: no se mueve aunque cambie el volumen.",
+          "title": "Ejecuciones sobre 100 ms (%)",
+          "description": "Proporción de ejecuciones que superan 100 ms. Umbral fijo para comparar entre periodos.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -583,7 +597,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(1 - (sum(increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\", le=\"0.2\"}[$__range])) / sum(increase(core_data_access_sp_duration_seconds_count{db_stored_procedure_name=\"$procedimiento\"}[$__range]))))",
+                        "expr": "(\n  1 - (\n    sum(\n      increase(\n        core_data_access_sp_duration_seconds_bucket{\n          service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\", le=\"0.1\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    ) / sum(\n      increase(\n        core_data_access_sp_duration_seconds_count{\n          db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    )\n  )\n)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
@@ -625,8 +639,7 @@
                   "unit": "percentunit",
                   "decimals": 1,
                   "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
+                    "mode": "thresholds"
                   },
                   "thresholds": {
                     "mode": "absolute",
@@ -634,90 +647,14 @@
                       {
                         "color": "green",
                         "value": null
-                      }
-                    ]
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
-      "panel-11": {
-        "kind": "Panel",
-        "spec": {
-          "id": 11,
-          "title": "% del tiempo",
-          "description": "Peso de este procedimiento sobre el tiempo total de base de datos del rango. Compara con los demas SP en el dashboard de Resumen.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
                       },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "((sum(increase(core_data_access_sp_duration_seconds_sum{db_stored_procedure_name=\"$procedimiento\"}[$__range])) > 0) / scalar(sum(increase(core_data_access_sp_duration_seconds_sum{db_stored_procedure_name!=\"\"}[$__range]))))",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false,
-                        "format": "table"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "colorMode": "none",
-                "graphMode": "none",
-                "justifyMode": "auto",
-                "orientation": "auto",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
-                },
-                "showPercentChange": false,
-                "textMode": "value",
-                "wideLayout": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "percentunit",
-                  "decimals": 1,
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
                       {
-                        "color": "green",
-                        "value": null
+                        "color": "yellow",
+                        "value": 0.12
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.15
                       }
                     ]
                   }
@@ -733,7 +670,7 @@
         "spec": {
           "id": 12,
           "title": "P50",
-          "description": "Percentil 50 de todas las ejecuciones del rango.",
+          "description": "Percentil 50 de todas las ejecuciones del rango. Si en el rango no hubo ejecuciones, no muestra cifra en lugar de un cero que engañaría.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -751,7 +688,7 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "histogram_quantile(0.50, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+                        "expr": "((histogram_quantile(0.5, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range])))) * 1000)\nand\n((sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range]))) > 0)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
@@ -772,7 +709,7 @@
             "version": "13.3.0",
             "spec": {
               "options": {
-                "colorMode": "none",
+                "colorMode": "background",
                 "graphMode": "none",
                 "justifyMode": "auto",
                 "orientation": "auto",
@@ -785,89 +722,32 @@
                 },
                 "showPercentChange": false,
                 "textMode": "value",
-                "wideLayout": true
+                "wideLayout": true,
+                "noValue": "sin ejecuciones"
               },
               "fieldConfig": {
                 "defaults": {
                   "unit": "ms",
                   "decimals": 0,
                   "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
-      "panel-13": {
-        "kind": "Panel",
-        "spec": {
-          "id": 13,
-          "title": "P90",
-          "description": "Percentil 90 de todas las ejecuciones del rango.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
                       },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "histogram_quantile(0.90, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false
+                      {
+                        "color": "yellow",
+                        "value": 100
+                      },
+                      {
+                        "color": "red",
+                        "value": 1000
                       }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "colorMode": "none",
-                "graphMode": "none",
-                "justifyMode": "auto",
-                "orientation": "auto",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
-                },
-                "showPercentChange": false,
-                "textMode": "value",
-                "wideLayout": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "ms",
-                  "decimals": 0,
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
+                    ]
                   }
                 },
                 "overrides": []
@@ -881,7 +761,7 @@
         "spec": {
           "id": 14,
           "title": "P95",
-          "description": "Percentil 95 de todas las ejecuciones del rango.",
+          "description": "Percentil 95 de todas las ejecuciones del rango. Si en el rango no hubo ejecuciones, no muestra cifra en lugar de un cero que engañaría.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -899,10 +779,406 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "histogram_quantile(0.95, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{db_stored_procedure_name=\"$procedimiento\"}[$__range]))) * 1000",
+                        "expr": "((histogram_quantile(0.95, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range])))) * 1000)\nand\n((sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range]))) > 0)",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true,
+                "noValue": "sin ejecuciones"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "yellow",
+                        "value": 100
+                      },
+                      {
+                        "color": "red",
+                        "value": 1000
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-21": {
+        "kind": "Panel",
+        "spec": {
+          "id": 21,
+          "title": "Origen de las ejecuciones",
+          "description": "Reparto de ejecuciones por servidor y base de datos. Sirve para detectar un origen que no corresponde a este ambiente: el nombre de la base y la dirección del servidor delatan un endpoint de collector mal apuntado.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "legendFormat": "{{server_address}} · {{db_namespace}}",
+                        "instant": true,
+                        "range": false,
+                        "expr": "sum by (server_address, db_namespace) (\n  increase(core_data_access_sp_duration_seconds_count{\n    service_name=\"SolIntEls\",\n    db_stored_procedure_name=~\"$procedimiento\",\n    deployment_environment=~\"$environment\"\n  }[$__range])\n)"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": true
+                },
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true,
+                  "values": [
+                    "percent",
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "tooltip": {
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "continuous-BlPu"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-30": {
+        "kind": "Panel",
+        "spec": {
+          "id": 30,
+          "title": "",
+          "description": "",
+          "transparent": true,
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "text",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "mode": "markdown",
+                "content": "<div style=\"display:flex;align-items:baseline;gap:14px;padding:2px 4px\"><span style=\"font-size:26px;font-weight:600;line-height:1.15\">${procedimiento:text}</span><a href=\"/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22P214B5B846CF3925F%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7B%20span.db.stored_procedure.name%20%3D%20%5C%22${procedimiento}%5C%22%20%26%26%20name%20%21%3D%20nil%20%7D%22%2C%22tableType%22%3A%22spans%22%2C%22limit%22%3A100%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D\" style=\"font-size:13px;text-decoration:none\" title=\"Buscar en Tempo los spans de este procedimiento\">Buscar trazas de este procedimiento &#8599;</a></div>"
+              },
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-31": {
+        "kind": "Panel",
+        "spec": {
+          "id": 31,
+          "title": "Versiones que lo llaman",
+          "description": "Reparto de ejecuciones por versión de la aplicación. Una versión que no corresponde a este ambiente, o una antigua que debería estar retirada, aparece aquí con su número.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "legendFormat": "v{{service_version}}",
+                        "instant": true,
+                        "range": false,
+                        "expr": "sum by (service_version) (\n  increase(core_data_access_sp_duration_seconds_count{\n    service_name=\"SolIntEls\",\n    db_stored_procedure_name=~\"$procedimiento\",\n    deployment_environment=~\"$environment\"\n  }[$__range])\n)"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": true
+                },
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "right",
+                  "showLegend": true,
+                  "values": [
+                    "percent",
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "tooltip": {
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "continuous-BlPu"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-32": {
+        "kind": "Panel",
+        "spec": {
+          "id": 32,
+          "title": "Resultado de las ejecuciones",
+          "description": "Reparto entre ejecuciones correctas y con error. La porción de error es pequeña en volumen normal: lea el valor y el porcentaje de la leyenda, no el tamaño del arco.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "legendFormat": "{{status}}",
+                        "instant": true,
+                        "range": false,
+                        "expr": "sum by (status) (\n  increase(core_data_access_sp_duration_seconds_count{\n    service_name=\"SolIntEls\",\n    db_stored_procedure_name=~\"$procedimiento\",\n    deployment_environment=~\"$environment\"\n  }[$__range])\n)"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "piechart",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": true
+                },
+                "legend": {
+                  "displayMode": "table",
+                  "placement": "right",
+                  "showLegend": true,
+                  "values": [
+                    "percent",
+                    "value"
+                  ]
+                },
+                "pieType": "donut",
+                "tooltip": {
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "continuous-BlPu"
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "error"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "red"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "ok"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "green"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "TPS en actividad",
+          "description": "Transacciones por segundo calculadas solo sobre el tiempo en que el procedimiento se ejecutó de verdad: el total dividido entre los minutos con actividad, no entre todo el rango. Así las horas sin uso no diluyen la cifra y sirve como referencia de nivel de servicio. Si el rango no tiene ninguna ejecución, el panel no muestra valor.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range]))\n) / (\n  count_over_time((sum(increase(core_data_access_sp_duration_seconds_count{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[1m])) > 0)[$__range:1m]) * 60\n)",
+                        "legendFormat": "__auto",
+                        "instant": true,
+                        "range": false,
+                        "refId": "A"
                       }
                     },
                     "refId": "A",
@@ -937,11 +1213,102 @@
               },
               "fieldConfig": {
                 "defaults": {
-                  "unit": "ms",
-                  "decimals": 0,
+                  "unit": "short",
+                  "decimals": 2,
                   "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
+                    "mode": "text"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "text",
+                        "value": null
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-16": {
+        "kind": "Panel",
+        "spec": {
+          "id": 16,
+          "title": "Dispersión p95/p50",
+          "description": "Cuánto se aleja el p95 del p50. Cerca de 1 significa tiempo estable; muy por encima, que a veces se atasca, y eso pide investigar el caso lento, no optimizar la consulta.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "histogram_quantile(0.95, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range])))\n/\nhistogram_quantile(0.50, sum by (le) (increase(core_data_access_sp_duration_seconds_bucket{service_name=\"SolIntEls\",db_stored_procedure_name=~\"$procedimiento\",deployment_environment=~\"$environment\"}[$__range])))",
+                        "legendFormat": "__auto",
+                        "instant": true,
+                        "range": false,
+                        "refId": "A"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 2,
+                  "color": {
+                    "mode": "text"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "text",
+                        "value": null
+                      }
+                    ]
                   }
                 },
                 "overrides": []
@@ -960,6 +1327,19 @@
             "spec": {
               "x": 0,
               "y": 0,
+              "width": 24,
+              "height": 2,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-30"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 2,
               "width": 3,
               "height": 3,
               "element": {
@@ -971,8 +1351,8 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 3,
-              "y": 0,
+              "x": 21,
+              "y": 2,
               "width": 3,
               "height": 3,
               "element": {
@@ -984,86 +1364,8 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 15,
-              "y": 0,
-              "width": 3,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-3"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 18,
-              "y": 0,
-              "width": 3,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-4"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 21,
-              "y": 0,
-              "width": 3,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-11"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 0,
-              "y": 3,
-              "width": 12,
-              "height": 10,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-5"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 12,
-              "y": 3,
-              "width": 12,
-              "height": 10,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-8"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 0,
-              "y": 14,
-              "width": 24,
-              "height": 9,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-9"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
               "x": 6,
-              "y": 0,
+              "y": 2,
               "width": 3,
               "height": 3,
               "element": {
@@ -1076,20 +1378,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 9,
-              "y": 0,
-              "width": 3,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-13"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 12,
-              "y": 0,
+              "y": 2,
               "width": 3,
               "height": 3,
               "element": {
@@ -1097,11 +1386,142 @@
                 "name": "panel-14"
               }
             }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 2,
+              "width": 3,
+              "height": 3,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-3"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 18,
+              "y": 2,
+              "width": 3,
+              "height": 3,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-4"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 5,
+              "width": 24,
+              "height": 10,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-5"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 15,
+              "width": 24,
+              "height": 10,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-9"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 25,
+              "width": 8,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-31"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 25,
+              "width": 8,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-21"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 25,
+              "width": 8,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-32"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 3,
+              "y": 2,
+              "width": 3,
+              "height": 3,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-15"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 15,
+              "y": 2,
+              "width": 3,
+              "height": 3,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-16"
+              }
+            }
           }
         ]
       }
     },
-    "links": [],
+    "links": [
+      {
+        "title": "Ir a dashboard",
+        "type": "dashboards",
+        "tags": [
+          "corebank"
+        ],
+        "asDropdown": true,
+        "includeVars": true,
+        "keepTime": true,
+        "targetBlank": false,
+        "tooltip": "Otros dashboards de Corebank: resumen, detalle, acciones y procedimientos",
+        "icon": "dashboard"
+      }
+    ],
     "liveNow": false,
     "preload": false,
     "tags": [
@@ -1111,7 +1531,7 @@
     ],
     "timeSettings": {
       "timezone": "browser",
-      "from": "now-6h",
+      "from": "now-24h",
       "to": "now",
       "autoRefresh": "",
       "autoRefreshIntervals": [
@@ -1134,8 +1554,48 @@
       {
         "kind": "QueryVariable",
         "spec": {
+          "name": "environment",
+          "current": {
+            "selected": true,
+            "text": "development",
+            "value": "development"
+          },
+          "label": "Entorno",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": {
+              "name": "PBFA97CFB590B2093"
+            },
+            "spec": {
+              "qryType": 1,
+              "query": "label_values(core_data_access_sp_duration_seconds_count, deployment_environment)",
+              "refId": "PrometheusVariableQueryEditor-VariableQuery"
+            }
+          },
+          "regex": "/^(?!unknown-service$).*/",
+          "regexApplyTo": "value",
+          "sort": "alphabeticalAsc",
+          "definition": "label_values(service_name)",
+          "options": [],
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
           "name": "procedimiento",
-          "current": {},
+          "current": {
+            "selected": true,
+            "text": "GEN_LstParamsxSP_SP",
+            "value": "GEN_LstParamsxSP_SP"
+          },
           "label": "Procedimiento",
           "hide": "dontHide",
           "refresh": "onTimeRangeChanged",
@@ -1160,39 +1620,8 @@
           "options": [],
           "multi": false,
           "includeAll": false,
-          "allowCustomValue": false
-        }
-      },
-      {
-        "kind": "QueryVariable",
-        "spec": {
-          "name": "servicio",
-          "current": {},
-          "label": "Servicio",
-          "hide": "dontHide",
-          "refresh": "onTimeRangeChanged",
-          "skipUrlSync": false,
-          "query": {
-            "kind": "DataQuery",
-            "group": "prometheus",
-            "version": "v0",
-            "datasource": {
-              "name": "PBFA97CFB590B2093"
-            },
-            "spec": {
-              "qryType": 1,
-              "query": "label_values(core_data_access_sp_duration_seconds_count, service_name)",
-              "refId": "PrometheusVariableQueryEditor-VariableQuery"
-            }
-          },
-          "regex": "/^(?!unknown-service$).*/",
-          "regexApplyTo": "value",
-          "sort": "alphabeticalAsc",
-          "definition": "label_values(service_name)",
-          "options": [],
-          "multi": false,
-          "includeAll": false,
-          "allowCustomValue": false
+          "allowCustomValue": false,
+          "allValue": ".*"
         }
       }
     ],

@@ -511,7 +511,12 @@
           "id": 10,
           "title": "Procedimientos que más pesan",
           "description": "Segundos totales por procedimiento en el rango. Peso, no latencia: uno rápido llamado miles de veces pesa más que uno lento llamado una vez al día.",
-          "links": [],
+          "links": [
+            {
+              "title": "Ver detalle por procedimiento",
+              "url": "/d/obs-desktop-detalle?var-environment=${environment:raw}&from=${__from}&to=${__to}"
+            }
+          ],
           "data": {
             "kind": "QueryGroup",
             "spec": {
@@ -1249,7 +1254,7 @@
         "spec": {
           "id": 27,
           "title": "Errores de aplicación",
-          "description": "Registros de error de la aplicación en el rango. Sale de Loki: los logs son eventos y no se reinician al cerrar la aplicación.",
+          "description": "Errores que registró la aplicación en el rango. Cuántos ocurrieron, no cuáles: para ver el detalle, siga el trace_id del registro.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

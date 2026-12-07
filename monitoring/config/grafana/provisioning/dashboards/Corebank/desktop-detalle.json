@@ -36,7 +36,7 @@
         "spec": {
           "id": 11,
           "title": "Detalle por procedimiento",
-          "description": "Procedimientos del rango ordenados por peso: ejecuciones, duración total y percentiles de p50 a p99. El TPS sobre rangos largos da cifras casi cero: en escritorio conviene leer ejecuciones. La columna «% de error» es la proporción de ejecuciones con error de cada procedimiento; se muestra en cero cuando no hubo. La tabla está paginada.",
+          "description": "Procedimientos del rango ordenados por peso: ejecuciones, duración total, p95 y p99. Un percentil alto con pocas llamadas es ruido: mire las ejecuciones antes de culpar al procedimiento. Los percentiles van en crudo, sin color; la columna Estado (p95) traduce el p95 a palabras.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -192,14 +192,14 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(\n  (\n    sum by (db_stored_procedure_name) (\n      increase(core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",\n        deployment_environment=~\"$environment\",\n        db_stored_procedure_name=~\"$buscar\",\n        status=\"error\"\n      }[$__range])\n    )\n    or (\n      sum by (db_stored_procedure_name) (\n        increase(core_data_access_sp_duration_seconds_count{\n          service_name=\"SolIntEls\",\n          deployment_environment=~\"$environment\",\n          db_stored_procedure_name=~\"$buscar\"\n        }[$__range])\n      )\n    ) * 0\n  )\n  / (\n    sum by (db_stored_procedure_name) (\n      increase(core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",\n        deployment_environment=~\"$environment\",\n        db_stored_procedure_name=~\"$buscar\"\n      }[$__range])\n    )\n  )\n)\nand (\n  sum by (db_stored_procedure_name) (\n    increase(core_data_access_sp_duration_seconds_count{\n      service_name=\"SolIntEls\",\n      deployment_environment=~\"$environment\",\n      db_stored_procedure_name=~\"$buscar\"\n    }[$__range])\n  )\n) > 0",
+                        "expr": "(\n  histogram_quantile(0.95,\n    sum by (db_stored_procedure_name, le) (\n      increase(core_data_access_sp_duration_seconds_bucket{\n        service_name=\"SolIntEls\",\n        deployment_environment=~\"$environment\",\n        db_stored_procedure_name=~\"$buscar\"\n      }[$__range])\n    )\n  ) * 1000\n) > 0",
                         "legendFormat": "__auto",
                         "instant": true,
                         "range": false,
                         "format": "table"
                       }
                     },
-                    "refId": "G",
+                    "refId": "H",
                     "hidden": false
                   }
                 }
@@ -234,8 +234,8 @@
                         "Value #D": "p95 (ms)",
                         "Value #E": "p99 (ms)",
                         "Value #A": "% del tiempo",
-                        "Value #G": "% de error",
-                        "Value #F": "Errores"
+                        "Value #F": "Errores",
+                        "Value #H": "Estado (p95)"
                       },
                       "indexByName": {
                         "db_stored_procedure_name": 0,
@@ -243,9 +243,9 @@
                         "Value #B": 2,
                         "Value #C": 3,
                         "Value #D": 4,
-                        "Value #E": 5,
-                        "Value #F": 6,
-                        "Value #G": 7
+                        "Value #H": 5,
+                        "Value #E": 6,
+                        "Value #F": 7
                       }
                     }
                   }
@@ -313,9 +313,8 @@
                         "id": "links",
                         "value": [
                           {
-                            "title": "Ver trazas de este procedimiento",
-                            "url": "/explore?left={%22datasource%22%3A%22P214B5B846CF3925F%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22{%20name%20%3D%20%5C%22${__data.fields.Procedimiento}%5C%22%20}%22}%5D%2C%22range%22%3A{%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22}}",
-                            "targetBlank": true
+                            "title": "Ver en Procedimientos de base de datos",
+                            "url": "/d/obs-desktop-procedimientos?var-environment=${environment:raw}&var-procedimiento=${__value.raw}&from=${__from}&to=${__to}"
                           }
                         ]
                       }
@@ -390,40 +389,6 @@
                       {
                         "id": "custom.align",
                         "value": "right"
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-background",
-                          "mode": "basic",
-                          "colorMode": "value"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "green",
-                              "value": null
-                            },
-                            {
-                              "color": "yellow",
-                              "value": 100
-                            },
-                            {
-                              "color": "red",
-                              "value": 1000
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
                       }
                     ]
                   },
@@ -448,40 +413,6 @@
                       {
                         "id": "custom.align",
                         "value": "right"
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-background",
-                          "mode": "basic",
-                          "colorMode": "value"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "green",
-                              "value": null
-                            },
-                            {
-                              "color": "yellow",
-                              "value": 100
-                            },
-                            {
-                              "color": "red",
-                              "value": 1000
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
                       }
                     ]
                   },
@@ -498,52 +429,6 @@
                       {
                         "id": "decimals",
                         "value": 1
-                      },
-                      {
-                        "id": "custom.width",
-                        "value": 125
-                      },
-                      {
-                        "id": "custom.align",
-                        "value": "right"
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "% de error"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "percentunit"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 2
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "green",
-                              "value": null
-                            },
-                            {
-                              "color": "red",
-                              "value": 0.01
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-text"
-                        }
                       },
                       {
                         "id": "custom.width",
@@ -576,6 +461,117 @@
                       {
                         "id": "custom.align",
                         "value": "right"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Estado (p95)"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.align",
+                        "value": "center"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 130
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "range",
+                            "options": {
+                              "from": null,
+                              "to": 10,
+                              "result": {
+                                "text": "Rápido",
+                                "index": 0
+                              }
+                            }
+                          },
+                          {
+                            "type": "range",
+                            "options": {
+                              "from": 10,
+                              "to": 50,
+                              "result": {
+                                "text": "Aceptable",
+                                "index": 1
+                              }
+                            }
+                          },
+                          {
+                            "type": "range",
+                            "options": {
+                              "from": 50,
+                              "to": 100,
+                              "result": {
+                                "text": "Perceptible",
+                                "index": 2
+                              }
+                            }
+                          },
+                          {
+                            "type": "range",
+                            "options": {
+                              "from": 100,
+                              "to": 1000,
+                              "result": {
+                                "text": "Lento",
+                                "index": 3
+                              }
+                            }
+                          },
+                          {
+                            "type": "range",
+                            "options": {
+                              "from": 1000,
+                              "to": null,
+                              "result": {
+                                "text": "Crítico",
+                                "index": 4
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "green",
+                              "value": null
+                            },
+                            {
+                              "color": "light-green",
+                              "value": 10
+                            },
+                            {
+                              "color": "yellow",
+                              "value": 50
+                            },
+                            {
+                              "color": "orange",
+                              "value": 100
+                            },
+                            {
+                              "color": "red",
+                              "value": 1000
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-background",
+                          "mode": "basic"
+                        }
                       }
                     ]
                   }
@@ -653,6 +649,38 @@
       {
         "kind": "QueryVariable",
         "spec": {
+          "name": "environment",
+          "current": {},
+          "label": "Entorno",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": {
+              "name": "PBFA97CFB590B2093"
+            },
+            "spec": {
+              "qryType": 1,
+              "query": "label_values(core_data_access_sp_duration_seconds_count, deployment_environment)",
+              "refId": "PrometheusVariableQueryEditor-VariableQuery"
+            }
+          },
+          "regex": "/^(?!unknown-service$).*/",
+          "regexApplyTo": "value",
+          "sort": "alphabeticalAsc",
+          "definition": "label_values(service_name)",
+          "options": [],
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": false
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
           "name": "buscar",
           "current": {
             "text": "All",
@@ -685,38 +713,6 @@
           "allowCustomValue": false,
           "allValue": ".*",
           "description": "Escribe en el desplegable para filtrar la tabla. Con «All» se ven todos."
-        }
-      },
-      {
-        "kind": "QueryVariable",
-        "spec": {
-          "name": "environment",
-          "current": {},
-          "label": "Entorno",
-          "hide": "dontHide",
-          "refresh": "onTimeRangeChanged",
-          "skipUrlSync": false,
-          "query": {
-            "kind": "DataQuery",
-            "group": "prometheus",
-            "version": "v0",
-            "datasource": {
-              "name": "PBFA97CFB590B2093"
-            },
-            "spec": {
-              "qryType": 1,
-              "query": "label_values(core_data_access_sp_duration_seconds_count, deployment_environment)",
-              "refId": "PrometheusVariableQueryEditor-VariableQuery"
-            }
-          },
-          "regex": "/^(?!unknown-service$).*/",
-          "regexApplyTo": "value",
-          "sort": "alphabeticalAsc",
-          "definition": "label_values(service_name)",
-          "options": [],
-          "multi": false,
-          "includeAll": false,
-          "allowCustomValue": false
         }
       }
     ],
