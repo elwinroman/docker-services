@@ -731,6 +731,15 @@
                         "value": {
                           "type": "auto"
                         }
+                      },
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "title": "Ver este procedimiento",
+                            "url": "/d/obs-desktop-procedimientos?var-environment=${environment:raw}&var-procedimiento=${__value.raw}&from=${__from}&to=${__to}"
+                          }
+                        ]
                       }
                     ]
                   },
@@ -1047,215 +1056,18 @@
           }
         }
       },
-      "panel-26": {
-        "kind": "Panel",
-        "spec": {
-          "id": 26,
-          "title": "Formularios más usados",
-          "description": "Quince formularios con mas eventos y su participacion sobre el total del rango. Ordenado por cantidad de interacciones.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "topk(\n  10, sum by (\n    ui_form\n  ) (\n    increase(\n      core_ui_event_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  )\n)",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false,
-                        "format": "table"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "(\n  (\n    sum by (\n      ui_form\n    ) (\n      increase(\n        core_ui_event_count_total{\n          service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    ) > 0\n  ) / scalar(\n    sum(\n      increase(\n        core_ui_event_count_total{\n          service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n        }[$__range]\n      )\n    )\n  )\n)",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false,
-                        "format": "table"
-                      }
-                    },
-                    "refId": "B",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [
-                {
-                  "kind": "joinByField",
-                  "spec": {
-                    "options": {
-                      "byField": "ui_form",
-                      "mode": "inner"
-                    }
-                  }
-                },
-                {
-                  "kind": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {
-                        "Time": true,
-                        "Time 1": true
-                      },
-                      "renameByName": {
-                        "ui_form": "Formulario",
-                        "Value #A": "Eventos",
-                        "Value #B": "% del total"
-                      },
-                      "indexByName": {
-                        "ui_form": 0,
-                        "Value #A": 1,
-                        "Value #B": 2
-                      }
-                    }
-                  }
-                },
-                {
-                  "kind": "sortBy",
-                  "spec": {
-                    "options": {
-                      "fields": {},
-                      "sort": [
-                        {
-                          "field": "Eventos",
-                          "desc": true
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "table",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "showHeader": true,
-                "cellHeight": "md",
-                "footer": {
-                  "show": false,
-                  "reducer": [
-                    "sum"
-                  ],
-                  "countRows": false,
-                  "fields": ""
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "short",
-                  "decimals": 0,
-                  "custom": {
-                    "align": "right",
-                    "cellOptions": {
-                      "type": "auto"
-                    }
-                  }
-                },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "% del total"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "percentunit"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 1
-                      },
-                      {
-                        "id": "custom.align",
-                        "value": "right"
-                      },
-                      {
-                        "id": "custom.width",
-                        "value": 115
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Formulario"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.align",
-                        "value": "left"
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Eventos"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.align",
-                        "value": "right"
-                      },
-                      {
-                        "id": "unit",
-                        "value": "short"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 0
-                      },
-                      {
-                        "id": "custom.width",
-                        "value": 115
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        }
-      },
       "panel-27": {
         "kind": "Panel",
         "spec": {
           "id": 27,
           "title": "Errores de aplicación",
           "description": "Errores que registró la aplicación en el rango. Cuántos ocurrieron, no cuáles: para ver el detalle, siga el trace_id del registro.",
-          "links": [],
+          "links": [
+            {
+              "title": "Ver los errores en Explore",
+              "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22P8E80F9AEF21F6940%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22queryType%22%3A%22range%22%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22SolIntEls%5C%22%2Cdeployment_environment%3D~%5C%22%24environment%5C%22%7D%20%7C%20severity_text%3D%5C%22Error%5C%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22%24%7B__from%7D%22%2C%22to%22%3A%22%24%7B__to%7D%22%7D%7D%7D"
+            }
+          ],
           "data": {
             "kind": "QueryGroup",
             "spec": {
@@ -1409,6 +1221,223 @@
             }
           }
         }
+      },
+      "panel-30": {
+        "kind": "Panel",
+        "spec": {
+          "id": 30,
+          "title": "Eventos y controles más lentos",
+          "description": "Los diez eventos con el p90 más alto, con cuántas veces ocurrieron. La columna se lee formulario.control.evento, y solo formulario.evento cuando el evento no tiene control: abrir o cerrar un formulario compite en el mismo ranking. La duración incluye las acciones hijas que el evento dispara. Con pocas pulsaciones el percentil interpola dentro del tramo: mire la columna Pulsaciones antes de dar por hecho el número.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "topk(10, (sum by (evt) (label_join(label_replace(histogram_quantile(0.9, sum by (le, ui_form, ui_event, ui_control) (last_over_time(core_ui_event_duration_seconds_bucket{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",ui_control!=\"\"}[$__range]))), \"ui_f\", \"$1\", \"ui_form\", \"^.*[.]([^.]+)$\"), \"evt\", \".\", \"ui_f\", \"ui_control\", \"ui_event\")) or sum by (evt) (label_join(label_replace(histogram_quantile(0.9, sum by (le, ui_form, ui_event) (last_over_time(core_ui_event_duration_seconds_bucket{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",ui_control=\"\"}[$__range]))), \"ui_f\", \"$1\", \"ui_form\", \"^.*[.]([^.]+)$\"), \"evt\", \".\", \"ui_f\", \"ui_event\"))) * 1000) > 0",
+                        "legendFormat": "__auto",
+                        "instant": true,
+                        "range": false,
+                        "format": "table"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "PBFA97CFB590B2093"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (evt) (label_join(label_replace(sum by (ui_form, ui_event, ui_control) (last_over_time(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",ui_control!=\"\"}[$__range])), \"ui_f\", \"$1\", \"ui_form\", \"^.*[.]([^.]+)$\"), \"evt\", \".\", \"ui_f\", \"ui_control\", \"ui_event\")) or sum by (evt) (label_join(label_replace(sum by (ui_form, ui_event) (last_over_time(core_ui_event_count_total{service_name=\"SolIntEls\",deployment_environment=~\"$environment\",ui_control=\"\"}[$__range])), \"ui_f\", \"$1\", \"ui_form\", \"^.*[.]([^.]+)$\"), \"evt\", \".\", \"ui_f\", \"ui_event\"))",
+                        "legendFormat": "__auto",
+                        "instant": true,
+                        "range": false,
+                        "format": "table",
+                        "refId": "B"
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "labelsToFields",
+                  "spec": {
+                    "options": {
+                      "mode": "columns"
+                    }
+                  }
+                },
+                {
+                  "kind": "joinByField",
+                  "spec": {
+                    "options": {
+                      "byField": "evt",
+                      "mode": "inner"
+                    }
+                  }
+                },
+                {
+                  "kind": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true,
+                        "Time 1": true
+                      },
+                      "indexByName": {
+                        "evt": 0,
+                        "Value #A": 1,
+                        "Value #B": 2
+                      },
+                      "renameByName": {
+                        "evt": "Evento",
+                        "Value #A": "p90 (ms)",
+                        "Value #B": "Pulsaciones"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "field": "p90 (ms)",
+                          "desc": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.3.0",
+            "spec": {
+              "options": {
+                "showHeader": true,
+                "cellHeight": "md",
+                "footer": {
+                  "show": false,
+                  "reducer": [
+                    "sum"
+                  ],
+                  "countRows": false,
+                  "fields": ""
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "right",
+                    "cellOptions": {
+                      "type": "auto"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Evento"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.align",
+                        "value": "left"
+                      },
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "title": "Ver este evento en acciones de usuario",
+                            "url": "/d/obs-desktop-accion?var-environment=${environment:raw}&from=${__from}&to=${__to}"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "p90 (ms)"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "none"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "custom.align",
+                        "value": "right"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Pulsaciones"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "short"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "custom.align",
+                        "value": "right"
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 115
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -1535,19 +1564,6 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 0,
-              "y": 14,
-              "width": 12,
-              "height": 14,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-26"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
               "x": 12,
               "y": 14,
               "width": 12,
@@ -1562,7 +1578,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 28,
+              "y": 14,
               "width": 12,
               "height": 14,
               "element": {
@@ -1581,6 +1597,19 @@
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-29"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 28,
+              "width": 12,
+              "height": 14,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-30"
               }
             }
           }
