@@ -8,6 +8,12 @@ global:
 rule_files:
   - /etc/prometheus/rules.yml
 
+# Jobs de scrape opcionales: se montan en ese directorio vía overrides de compose
+# (p. ej. options/volume-exporter.yml monta ahí su job). Con la base a solas el
+# directorio queda vacío y no hay ningún job extra.
+scrape_config_files:
+  - /etc/prometheus/scrape-enabled/*.yml
+
 # Prometheus conserva una ventana operativa local y replica a VictoriaMetrics
 # para el histórico de largo plazo mediante remote_write.
 remote_write:
