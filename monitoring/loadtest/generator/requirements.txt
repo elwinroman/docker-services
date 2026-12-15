@@ -1,0 +1,5 @@
+# Dependencias del generador de carga. Solo métricas: SDK de OpenTelemetry
+# y el exporter OTLP por gRPC. La lectura de límites de histogramas usa
+# urllib de la librería estándar, sin dependencias extra.
+opentelemetry-sdk>=1.34.0,<2.0.0
+opentelemetry-exporter-otlp-proto-grpc>=1.34.0,<2.0.0
