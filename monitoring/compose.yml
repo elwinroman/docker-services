@@ -115,6 +115,9 @@ services:
     environment:
       # GOMEMLIMIT < 55 % del mem_limit (blando del limiter). Ver docs/perfiles-capacidad.md
       GOMEMLIMIT: "256MiB"
+      # Token del autenticador bearertokenauth de la entrada OTLP: compose lo
+      # interpola desde .env. Con :? el compose falla al validar si falta.
+      OTEL_COLLECTOR_TOKEN: ${OTEL_COLLECTOR_TOKEN:?define OTEL_COLLECTOR_TOKEN en .env}
     ports:
       # corre en el host.
       - "${OTEL_GRPC_PORT:-4317}:4317"

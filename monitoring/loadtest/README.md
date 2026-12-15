@@ -18,11 +18,13 @@ Por defecto la prueba es solo de métricas. Con `SIGNALS_ENABLED=metrics,traces,
 
 ## Cómo correrla
 
-`compose.real.yml` levanta SOLO el generador: nada de collector ni Prometheus. La carga entra por OTLP/gRPC a `host.docker.internal:4317` (el collector de producción, que publica 4317/4318 en el host) y de ahí fluye al Prometheus real (métricas), Tempo (trazas) y Loki (logs).
+**Requisito:** la rampa necesita `OTEL_COLLECTOR_TOKEN` en `monitoring/.env` (el compose del generador lo interpola vía `--env-file ../.env`; sin la variable `docker compose` falla al validar). El generador manda el header de autenticación solo por `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"` (definida en `compose.real.yml`); no hace falta configurar nada más en el cliente OTel.
+
+`compose.real.yml` levanta SOLO el generador: nada de collector ni Prometheus. La carga entra por OTLP/gRPC a `host.docker.internal:4317` (el collector de producción, que publica 4317/4318 en el host, con `bearertokenauth` en la entrada) y de ahí fluye al Prometheus real (métricas), Tempo (trazas) y Loki (logs).
 
 ```powershell
-docker compose -f compose.real.yml up -d --scale loadgen=2
-docker compose -f compose.real.yml logs -f loadgen
+docker compose --env-file ../.env -f compose.real.yml up -d --scale loadgen=2
+docker compose --env-file ../.env -f compose.real.yml logs -f loadgen
 .\ramp-real.ps1                       # escalera 1, 5, 25, 50, 250
 .\ramp-real.ps1 -Max 5 -SettleSeconds 150
 .\ramp-real.ps1 -Niveles 100,150,200   # escalera explícita, sin repetir niveles bajos
@@ -90,7 +92,7 @@ Exit 0 si no hay evidencia de pérdida; exit 2 si falla una consulta de infraest
 
 ```powershell
 # Solo quita los loadgen; el stack monitoring queda intacto
-docker compose -f compose.real.yml down
+docker compose --env-file ../.env -f compose.real.yml down
 ```
 
 Tras la corrida, `docker ps` sigue mostrando los contenedores del proyecto `monitoring` en `Up`, con `OOMKilled=false` y el `RestartCount` del collector sin cambios.

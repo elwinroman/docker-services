@@ -355,7 +355,9 @@ foreach ($n in $escalera) {
     Write-Host ""
     Write-Host (">>> Nivel {0} : {1} réplicas x SIMULATED_INSTANCES={2}..." -f $n, $replicas, $instancias)
     $env:SIMULATED_INSTANCES = "$instancias"
-    docker compose -f $ComposeFile up -d --scale "loadgen=$replicas"
+    # --env-file ../.env: la interpolación de OTEL_EXPORTER_OTLP_HEADERS (token
+    # de la entrada OTLP) vive en monitoring/.env; relativo a loadtest/.
+    docker compose --env-file (Join-Path $PSScriptRoot "..\.env") -f $ComposeFile up -d --scale "loadgen=$replicas"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: docker compose falló al escalar al nivel $n."
         exit 2
@@ -472,4 +474,4 @@ foreach ($n in $escalera) {
 
 Write-Host ""
 Write-Host "=== Rampa terminada ==="
-Write-Host "Para bajar el generador (el stack real queda intacto): docker compose -f compose.real.yml down"
+Write-Host "Para bajar el generador (el stack real queda intacto): docker compose --env-file ../.env -f compose.real.yml down"

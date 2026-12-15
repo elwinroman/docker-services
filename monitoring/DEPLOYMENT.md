@@ -10,6 +10,7 @@ Guía paso a paso para levantar el stack de monitoreo (`monitoring/compose.yml`)
 - [Paso 2: crear la red externa (`01_create_environment.sh`)](#paso-2-crear-la-red-externa-01_create_environmentsh)
 - [Paso 3: levantar el stack (`02_launch_monitoring.sh`)](#paso-3-levantar-el-stack-02_launch_monitoringsh)
 - [Paso 4: verificación del despliegue](#paso-4-verificación-del-despliegue)
+- [Seguridad de la entrada OTLP (bearer token)](#seguridad-de-la-entrada-otlp-bearer-token)
 - [Operación posterior](#operación-posterior)
 - [Problemas conocidos](#problemas-conocidos)
 
@@ -59,6 +60,7 @@ Qué conviene ajustar en `.env` antes del primer arranque:
 | `VICTORIAMETRICS_RETENTION` | `12` | Meses de histórico en VictoriaMetrics. |
 | `LOKI_RETENTION_PERIOD` / `LOKI_MAX_QUERY_LOOKBACK` | `720h` / `720h` | Retención y ventana de consulta de logs (30 días por defecto). |
 | `TEMPO_TRACE_RETENTION` | `168h` | Retención de trazas (7 días por defecto). |
+| `OTEL_COLLECTOR_TOKEN` | — (obligatorio) | Token de la entrada OTLP: sin él el compose no valida. Generación y rotación en [Seguridad de la entrada OTLP](#seguridad-de-la-entrada-otlp-bearer-token). |
 | `GF_SERVER_ROOT_URL` / `GF_SERVER_SERVE_FROM_SUB_PATH` | vacío / `false` | Si Grafana se sirve detrás de un proxy o bajo un subpath. |
 | `GF_SMTP_*` | deshabilitado | Solo si se quiere notificación por correo. |
 
@@ -133,6 +135,28 @@ Comprobaciones, en orden:
    - `volume_size_bytes` — con el extra `volume-exporter` (activo por defecto; se desactiva con `MONITORING_VOLUME_EXPORTER=0`): tamaño en disco por servicio (`prometheus`, `victoriametrics`, `loki`, `tempo`). Con el extra desactivado la serie no existe, lo que es el comportamiento esperado.
 
 Si alguna señal de la aplicación no aparece, revisar que el proyecto emisor esté conectado a la red externa `monitoring` y apuntando su endpoint OTLP a `otel-collector:4318` (HTTP) o `4317` (gRPC) dentro de la red Docker.
+
+## Seguridad de la entrada OTLP (bearer token)
+
+La entrada OTLP del collector (gRPC `4317` y HTTP `4318`) exige un header `Authorization: Bearer <token>`: el autenticador `bearertokenauth` rechaza con 401/403 cualquier envío sin header o con un token inválido. El token vive SOLO en `monitoring/.env` como `OTEL_COLLECTOR_TOKEN` (gitignoreado): lo interpola el compose (`${OTEL_COLLECTOR_TOKEN:?...}`) y se lo pasa al collector como variable de entorno, que la lee de `${env:OTEL_COLLECTOR_TOKEN}` en su config.
+
+Generación (una vez, desde `monitoring/`):
+
+```bash
+printf 'OTEL_COLLECTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+Comportamiento sin token: `docker compose` falla en la validación (`error while interpolating ... OTEL_COLLECTOR_TOKEN`) y no levanta nada — fail-fast a propósito.
+
+Los clientes (las aplicaciones que envían telemetría) deben mandar el header; con el SDK de OTel basta la variable de entorno:
+
+```bash
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"
+```
+
+El SDK la aplica en gRPC y HTTP por igual (el generador de carga de `loadtest/` la recibe por `compose.real.yml`). Un cliente Docker debe interpolarla desde `.env`: `--env-file .env` en el compose del cliente (ver [loadtest/README.md](loadtest/README.md)).
+
+Rotación: regenerar el token (`printf 'OTEL_COLLECTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env` y borrar la línea anterior del archivo), recrear el collector (`docker compose up -d otel-collector`, que pierde el acumulado de `delta_to_cumulative`, ver abajo) y actualizar el header en las aplicaciones. Durante la ventana entre regeneración y actualización los envíos viejos se rechazan con 401; no hay periodo de gracia con dos tokens.
 
 ## Operación posterior
 

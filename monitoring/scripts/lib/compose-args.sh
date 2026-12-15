@@ -17,7 +17,16 @@
 #
 # El perfil sigue siendo opcional: sin MONITORING_PROFILE, base (recommended).
 
-COMPOSE_FILES="-f compose.yml"
+# .env es obligatorio ahora: OTEL_COLLECTOR_TOKEN (autenticación de la entrada
+# OTLP del collector) y el resto de variables viven ahí. --env-file lo pasa a
+# compose para que la interpolación funcione en cualquier compose que use este
+# helper, aunque el cwd del comando no sea monitoring/.
+if [ ! -f ".env" ]; then
+  echo "ERROR: falta monitoring/.env. Crealo con: printf 'OTEL_COLLECTOR_TOKEN=%s\\n' \"\$(openssl rand -hex 32)\" >> .env (o 'cp .env.example .env' y completa)." >&2
+  exit 1
+fi
+
+COMPOSE_FILES="--env-file .env -f compose.yml"
 
 if [ -n "${MONITORING_PROFILE:-}" ]; then
   case "$MONITORING_PROFILE" in

@@ -23,6 +23,10 @@ services:
       # Collector de producción, publicado en el host; host.docker.internal es
       # alcanzable desde el contenedor en Windows y Linux (ver extra_hosts).
       OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4317
+      # Auth de la entrada OTLP del collector: el SDK de OTel lee esta variable
+      # y añade el header "Authorization: Bearer ..." en gRPC y HTTP. El token
+      # llega interpolado desde monitoring/.env (--env-file ../.env).
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer ${OTEL_COLLECTOR_TOKEN}"
       # Límites de los histogramas: se leen al arrancar del Prometheus real (:9090).
       BUCKETS_PROMETHEUS_URL: http://host.docker.internal:9090
       SIMULATED_INSTANCES: "${SIMULATED_INSTANCES:-1}"
