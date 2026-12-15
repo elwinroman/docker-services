@@ -1,13 +1,25 @@
 # Núcleo del collector: telemetría de las aplicaciones. Portable a propósito:
 # nada dependiente del host; las métricas de host viven en otel-collector-host.yml.
 
+# Autenticación de la entrada OTLP: sin header "Authorization: Bearer <token>"
+# válido se rechaza la recepción (401/403). El token NO vive aquí: lo interpola
+# compose desde monitoring/.env (OTEL_COLLECTOR_TOKEN) y lo recibe el collector
+# como variable de entorno.
+extensions:
+  bearertokenauth:
+    token: "${env:OTEL_COLLECTOR_TOKEN}"
+
 receivers:
   otlp:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
+        auth:
+          authenticator: bearertokenauth
       http:
         endpoint: 0.0.0.0:4318
+        auth:
+          authenticator: bearertokenauth
 
 processors:
   memory_limiter:
@@ -83,6 +95,8 @@ exporters:
     endpoint: http://loki:3100/otlp
 
 service:
+  # Extensiones activas: el autenticador de la entrada OTLP.
+  extensions: [bearertokenauth]
   # Telemetría propia en :8888; sin level: detailed no existen las métricas
   # otelcol_* que alimentan el panel del collector.
   telemetry:
