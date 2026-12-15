@@ -858,6 +858,15 @@
               ],
               "transformations": [
                 {
+                  "kind": "labelsToFields",
+                  "group": "",
+                  "spec": {
+                    "options": {
+                      "mode": "columns"
+                    }
+                  }
+                },
+                {
                   "kind": "joinByField",
                   "group": "",
                   "spec": {
@@ -874,6 +883,10 @@
                     "options": {
                       "excludeByName": {
                         "Time": true,
+                        "Time 1": true,
+                        "Time 2": true,
+                        "Time 3": true,
+                        "Time 4": true,
                         "clave": true
                       },
                       "indexByName": {
