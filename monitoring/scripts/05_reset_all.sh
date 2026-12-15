@@ -20,8 +20,8 @@
 # los datasources fijados, los paneles vuelven a funcionar sin remapear nada.
 #
 # Uso:
-#   ./05_reset_all.sh              pide confirmacion escribiendo BORRAR
-#   ./05_reset_all.sh --si         sin confirmacion, para automatizar
+#   ./scripts/05_reset_all.sh              pide confirmacion escribiendo BORRAR
+#   ./scripts/05_reset_all.sh --si         sin confirmacion, para automatizar
 #
 # Nota: no toca otros stacks del repositorio (rabbitmq, sonarqube). Este compose
 # solo administra los servicios de monitoring.
@@ -29,15 +29,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR" || exit 1
-# Perfil de recursos opcional (default: recomendado = compose.yml base).
-#   MONITORING_PROFILE=minimum bash 02_launch_monitoring.sh
-PROFILE="${MONITORING_PROFILE:-}"
-COMPOSE_FILES="-f compose.yml"
-if [ -n "$PROFILE" ]; then
-  [ -f "compose.profile-${PROFILE}.yml" ] || { echo "Perfil desconocido: $PROFILE (minimum|recommended)" >&2; exit 1; }
-  COMPOSE_FILES="$COMPOSE_FILES -f compose.profile-${PROFILE}.yml"
-fi
+cd "$SCRIPT_DIR/.." || exit 1
+# Perfil de recursos y opciones opcionales (default: recommended = compose.yml base).
+#   MONITORING_PROFILE=(minimum|recommended|maximum) bash scripts/05_reset_all.sh
+#   MONITORING_HOST_STATS=1 bash scripts/05_reset_all.sh
+#   MONITORING_VOLUME_EXPORTER=1 bash scripts/05_reset_all.sh
+. "$SCRIPT_DIR/lib/compose-args.sh"
 
 if [ "${1:-}" != "--si" ]; then
   echo "Esto BORRA todos los datos del stack de monitoring: dashboards, trazas, logs y metricas."

@@ -1,0 +1,49 @@
+# Perfil maximum — presupuesto entero de 4 GiB de RAM y 4 núcleos de CPU.
+# Override de solo recursos (CPU/memoria) sobre compose.yml. No toca imágenes,
+# puertos, volúmenes ni pipelines. Tabla de capacidad: docs/perfiles-capacidad.md.
+#
+# Suma de techos del perfil: 4,0 núcleos y 3072m de mem_limit (cabe en 4 GiB / 4 núcleos).
+#
+# Aplicar (desde monitoring/):
+#   docker compose -f compose.yml -f profiles/maximum.yml up -d
+# Volver al base (perfil recommended): docker compose -f compose.yml up -d
+#
+# ATENCIÓN: aplicar o revertir un perfil RECREA los contenedores y pierde el
+# estado del acumulador delta_to_cumulative; max_stale no sobrevive al reinicio.
+#
+# Regla GOMEMLIMIT: <55 % del mem_limit (blando del memory_limiter =
+# 75 % duro − 20 % spike). Con mem_limit 768m el blando es ~422 MiB:
+# GOMEMLIMIT queda en 384MiB.
+
+services:
+  otel-collector:
+    cpus: "1.00"
+    mem_limit: 768m
+    mem_reservation: 192m
+    environment:
+      GOMEMLIMIT: "384MiB"
+
+  prometheus:
+    cpus: "0.75"
+    mem_limit: 768m
+    mem_reservation: 384m
+
+  tempo:
+    cpus: "0.75"
+    mem_limit: 512m
+    mem_reservation: 256m
+
+  loki:
+    cpus: "0.50"
+    mem_limit: 256m
+    mem_reservation: 128m
+
+  victoriametrics:
+    cpus: "0.50"
+    mem_limit: 256m
+    mem_reservation: 128m
+
+  grafana:
+    cpus: "0.50"
+    mem_limit: 512m
+    mem_reservation: 256m

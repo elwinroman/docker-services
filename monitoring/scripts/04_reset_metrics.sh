@@ -9,20 +9,17 @@
 # de borrar los volúmenes y los paneles mostrarían cifras viejas.
 #
 # Uso:
-#   bash 04_reset_metrics.sh
+#   bash scripts/04_reset_metrics.sh
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR" || exit 1
-# Perfil de recursos opcional (default: recomendado = compose.yml base).
-#   MONITORING_PROFILE=minimum bash 02_launch_monitoring.sh
-PROFILE="${MONITORING_PROFILE:-}"
-COMPOSE_FILES="-f compose.yml"
-if [ -n "$PROFILE" ]; then
-  [ -f "compose.profile-${PROFILE}.yml" ] || { echo "Perfil desconocido: $PROFILE (minimum|recommended)" >&2; exit 1; }
-  COMPOSE_FILES="$COMPOSE_FILES -f compose.profile-${PROFILE}.yml"
-fi
+cd "$SCRIPT_DIR/.." || exit 1
+# Perfil de recursos y opciones opcionales (default: recommended = compose.yml base).
+#   MONITORING_PROFILE=(minimum|recommended|maximum) bash scripts/04_reset_metrics.sh
+#   MONITORING_HOST_STATS=1 bash scripts/04_reset_metrics.sh
+#   MONITORING_VOLUME_EXPORTER=1 bash scripts/04_reset_metrics.sh
+. "$SCRIPT_DIR/lib/compose-args.sh"
 
 echo ">>> Deteniendo servicios que usan volúmenes de datos..."
 docker compose stop prometheus victoriametrics loki tempo
@@ -34,7 +31,8 @@ echo ">>> Eliminando volúmenes de métricas, trazas y logs..."
 docker volume rm monitoring_prometheus-data monitoring_victoriametrics-data monitoring_loki-data monitoring_tempo-data
 
 echo ">>> Reiniciando el collector para descartar el acumulado delta..."
-docker compose restart otel-collector
+# Recrea (no restart) para aplicar los limites del perfil activo y vaciar el acumulador.
+docker compose $COMPOSE_FILES up -d --force-recreate otel-collector
 
 echo ">>> Levantando servicios de datos..."
 docker compose $COMPOSE_FILES up -d prometheus victoriametrics loki tempo

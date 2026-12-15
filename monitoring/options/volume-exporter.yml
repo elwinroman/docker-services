@@ -1,0 +1,33 @@
+# Override opcional: reintroduce el sidecar volume-exporter y su job de scrape.
+# Activar con el helper (o a mano): docker compose -f compose.yml -f options/volume-exporter.yml up -d prometheus volume-exporter
+# Desactivar: no pasarlo. Sin el override el job no se monta en scrape-enabled/
+# (vive solo en este archivo de config), así que la config base queda válida sin
+# target caído; la dona de disco por servicio (113) queda sin datos, esperado.
+# Nota: las rutas de montaje se resuelven contra el directorio del proyecto
+# (compose.yml), no contra este archivo, por eso sigue siendo ./config/.
+services:
+  # Mide con du el tamaño en disco de los cuatro volúmenes de datos y lo expone
+  # en :9100. Loki/Tempo no exponen su tamaño y el scraper filesystem del collector
+  # filtra bind mounts, así que este sidecar hace du -sk sobre los volúmenes.
+  # Sirve el archivo con un mini servidor busybox nc: alpine:3.20 no trae el applet
+  # httpd en su busybox.
+  volume-exporter:
+    image: alpine:3.20
+    container_name: volume-exporter
+    restart: unless-stopped
+    cpus: "0.10"
+    mem_limit: 64m
+    volumes:
+      - prometheus-data:/volumes/prometheus:ro
+      - victoriametrics-data:/volumes/victoriametrics:ro
+      - loki-data:/volumes/loki:ro
+      - tempo-data:/volumes/tempo:ro
+    networks:
+      - monitor
+    command: >-
+      sh -c 'mkdir -p /www; (while true; do { echo "# HELP volume_size_bytes Tamano en disco del volumen del servicio"; echo "# TYPE volume_size_bytes gauge"; for s in prometheus victoriametrics loki tempo; do k=$$(du -sk /volumes/$$s 2>/dev/null | cut -f1); echo "volume_size_bytes{service=\"$$s\"} $$(($$k*1024))"; done; } > /www/metrics.tmp; mv /www/metrics.tmp /www/metrics; sleep 60; done) & while true; do { printf "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n"; cat /www/metrics; } | nc -l -p 9100 >/dev/null 2>&1; done'
+
+  prometheus:
+    volumes:
+      # Monta el job del sidecar en el directorio de jobs opcionales.
+      - ./config/scrape-volume-exporter.yml:/etc/prometheus/scrape-enabled/volume-exporter.yml:ro

@@ -7,7 +7,7 @@ La regla de diseño que explica el resto del documento es una sola: **las aplica
 ## Índice
 
 - [Arquitectura y flujo de datos](#arquitectura-y-flujo-de-datos)
-- [Puesta en marcha](#puesta-en-marcha)
+- [Puesta en marcha](#puesta-en-marcha) — guía completa paso a paso: [DEPLOYMENT.md](DEPLOYMENT.md)
 - [URLs](#urls)
 - [Grafana y datasources](#grafana-y-datasources)
 - [Servicios](#servicios)
@@ -17,7 +17,6 @@ La regla de diseño que explica el resto del documento es una sola: **las aplica
 - [Consultas esperadas](#consultas-esperadas)
 - [Validación](#validación)
 - [Comandos útiles](#comandos-útiles)
-- [Seguridad](#seguridad)
 - [Límites actuales](#límites-actuales)
 
 ## Arquitectura y flujo de datos
@@ -44,34 +43,55 @@ Desde la carpeta `monitoring` del repositorio, la primera vez:
 
 ```bash
 cd monitoring
-bash 00_init.sh
-bash 01_create_environment.sh
-bash 02_launch_monitoring.sh
+bash scripts/00_init.sh
+bash scripts/01_create_environment.sh
+bash scripts/02_launch_monitoring.sh
 ```
 
-`00_init.sh` crea `.env` desde `.env.example` solo si no existe y descarga los seis plugins de Grafana con versión fija en `config/grafana/plugins`; ese directorio no está en git y es el material que el build copia dentro de la imagen, así que sin este paso la imagen no se construye. `01_create_environment.sh` crea la red Docker externa `monitoring`, a la que deben conectarse los proyectos que envíen datos. Los otros tres scripts existen para el día a día y **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
+`scripts/00_init.sh` crea `.env` desde `.env.example` solo si no existe y descarga los seis plugins de Grafana con versión fija en `config/grafana/plugins`; ese directorio no está en git y es el material que el build copia dentro de la imagen, así que sin este paso la imagen no se construye. `scripts/01_create_environment.sh` crea la red Docker externa `monitoring`, a la que deben conectarse los proyectos que envíen datos. Los otros tres scripts existen para el día a día y **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
 
 | Script | Qué hace | Qué se pierde |
 | --- | --- | --- |
-| `02_launch_monitoring.sh` | `docker compose up -d` | Nada |
-| `03_redeploy_monitoring.sh [servicio]` | `up -d --force-recreate`, conserva volúmenes | Nada persistente |
-| `04_reset_metrics.sh` | Borra métricas, trazas y logs; reinicia el Collector | Series, logs y trazas |
-| `05_reset_all.sh` | Borra todos los volúmenes y levanta desde cero | Todo, incluidos dashboards, usuarios y preferencias de Grafana |
+| `scripts/02_launch_monitoring.sh` | `docker compose up -d` | Nada |
+| `scripts/03_redeploy_monitoring.sh [servicio]` | `up -d --force-recreate`, conserva volúmenes | Nada persistente |
+| `scripts/04_reset_metrics.sh` | Borra métricas, trazas y logs; reinicia el Collector | Series, logs y trazas |
+| `scripts/05_reset_all.sh` | Borra todos los volúmenes y levanta desde cero | Todo, incluidos dashboards, usuarios y preferencias de Grafana |
 
-El detalle que importa de `04_reset_metrics.sh`: además de borrar los volúmenes, reinicia el Collector, porque el acumulado de `delta_to_cumulative` vive en su memoria. Sin ese reinicio, el total seguiría sumando desde el valor anterior al borrado y los paneles mostrarían cifras viejas.
+El detalle que importa de `scripts/04_reset_metrics.sh`: además de borrar los volúmenes, reinicia el Collector, porque el acumulado de `delta_to_cumulative` vive en su memoria. Sin ese reinicio, el total seguiría sumando desde el valor anterior al borrado y los paneles mostrarían cifras viejas.
+
+Los scripts construyen sus argumentos de compose con `scripts/lib/compose-args.sh`, que lee tres variables de entorno y exporta `COMPOSE_FILES`. El comando por defecto ya incluye los dos extras **activos**; desactivarlos es la excepción:
+
+| Variable | Valores | Efecto |
+| --- | --- | --- |
+| `MONITORING_PROFILE` | `minimum`, `recommended` o `maximum` | Añade el override de recursos `profiles/<perfil>.yml`. Opcional: sin ella, base (recommended). Un valor desconocido aborta el script. |
+| `MONITORING_HOST_STATS` | **Activo por defecto**; desactivar con `0`, `false` o `no` | Incluye el override `options/host-stats.yml` (métricas de contenedor y host; necesita socket de Docker y root). |
+| `MONITORING_VOLUME_EXPORTER` | **Activo por defecto**; desactivar con `0`, `false` o `no` | Incluye el override `options/volume-exporter.yml` (sidecar `volume-exporter` y su job de scrape). |
+
+Ejemplos:
+
+```bash
+# Desactivar un extra (los paneles de Recursos quedan sin datos; comportamiento esperado)
+MONITORING_HOST_STATS=0 bash scripts/02_launch_monitoring.sh
+
+# Perfil maximum, aplicado con redeploy (los extras siguen activos por defecto)
+MONITORING_PROFILE=maximum bash scripts/03_redeploy_monitoring.sh
+```
+
+Cada override vive en su directorio: los perfiles de capacidad en `profiles/` y las opciones portables en `options/`.
 
 ## URLs
 
 | Servicio | URL desde el host |
 | --- | --- |
-| Grafana | `http://localhost:4000` |
+| Grafana | `http://localhost:3000` |
 | Prometheus | `http://localhost:9090` |
 | VictoriaMetrics | `http://localhost:8428` |
 | VictoriaMetrics UI | `http://localhost:8428/vmui` |
 | OTLP gRPC | `localhost:4317` |
 | OTLP HTTP | `http://localhost:4318` |
 
-Esos son los valores por defecto. El puerto real lo decide `.env`: si define `GRAFANA_PORT`, por ejemplo `3000`, ese manda sobre el `4000` del compose. Antes de guardar una URL, confirma con `docker compose config`.
+Esos son los valores por defecto. El puerto real lo decide `.env`: si define `GRAFANA_PORT`, ese manda sobre el `3000` del compose. Antes de guardar una URL, confirma con `docker compose config`.
+
 
 Loki, Tempo y el endpoint de métricas del Collector no publican puerto al host: solo son alcanzables dentro de la red Docker, en `http://loki:3100`, `http://tempo:3200` y `http://otel-collector:9464`.
 
@@ -106,7 +126,7 @@ Para actualizar una versión: revisar el changelog del servicio, respaldar los v
 
 ### Grafana
 
-Se define en `compose.yml` y persiste en el volumen `grafana-data:/var/lib/grafana`. Sus variables principales son el puerto publicado (`GRAFANA_PORT`, por defecto `4000`), las credenciales iniciales (`GF_SECURITY_ADMIN_USER` y `GF_SECURITY_ADMIN_PASSWORD`), el registro de usuarios (`GF_USERS_ALLOW_SIGN_UP`, por defecto `false`) y las dos variables para servirlo detrás de un proxy: `GF_SERVER_ROOT_URL` y `GF_SERVER_SERVE_FROM_SUB_PATH`, esta última en `true` si Grafana vive bajo `/grafana/`.
+Se define en `compose.yml` y persiste en el volumen `grafana-data:/var/lib/grafana`. Sus variables principales son el puerto publicado (`GRAFANA_PORT`, por defecto `3000`), las credenciales iniciales (`GF_SECURITY_ADMIN_USER` y `GF_SECURITY_ADMIN_PASSWORD`), el registro de usuarios (`GF_USERS_ALLOW_SIGN_UP`, por defecto `false`) y las dos variables para servirlo detrás de un proxy: `GF_SERVER_ROOT_URL` y `GF_SERVER_SERVE_FROM_SUB_PATH`, esta última en `true` si Grafana vive bajo `/grafana/`.
 
 El servicio no usa la imagen oficial directamente: construye una imagen local, `monitoring-grafana:13.3.0`, desde `grafana/Dockerfile`, que la toma como base y le añade el plugin **Infinity** (`yesoreyeram-infinity-datasource`). El plugin no es decorativo: los dashboards de trazas consultan la API de tags de Tempo (`/api/v2/search/tag/trace:rootName/values`) a través de él, y sin el plugin el desplegable de aplicaciones queda vacío aunque el datasource exista.
 
@@ -114,7 +134,7 @@ Además del plugin, la imagen incluye las cinco apps de observabilidad que Grafa
 
 Se instala en `/opt/grafana/plugins`, fuera de `/var/lib/grafana`, por dos razones concretas: el volumen `grafana-data` taparía lo que traiga la imagen, y un montaje del host sobre esa ruta lo reemplazaría por el contenido local. El Dockerfile además arregla el bit de ejecución del backend y lo verifica durante el build, porque el archivo llega desde Windows sin ese permiso y el fallo en runtime sería silencioso: Grafana arrancaría, el plugin no funcionaría y no habría ningún error visible en el despliegue.
 
-Actualizar el plugin son dos pasos: `00_init.sh` descarga en `config/grafana/plugins` la versión fijada en `INFINITY_VERSION`, y después `docker compose build grafana && docker compose up -d grafana`. Como los plugins no están en git, la construcción depende del árbol de trabajo. El compose además fija `GF_PLUGINS_PREINSTALL_DISABLED: "true"` para que el instalador de fondo no intente descargar apps en cada arranque: en un equipo sin salida a internet eso deja el log con una veintena de errores de red cada vez.
+Actualizar el plugin son dos pasos: `scripts/00_init.sh` descarga en `config/grafana/plugins` la versión fijada en `INFINITY_VERSION`, y después `docker compose build grafana && docker compose up -d grafana`. Como los plugins no están en git, la construcción depende del árbol de trabajo. El compose además fija `GF_PLUGINS_PREINSTALL_DISABLED: "true"` para que el instalador de fondo no intente descargar apps en cada arranque: en un equipo sin salida a internet eso deja el log con una veintena de errores de red cada vez.
 
 ### Loki
 
@@ -137,11 +157,11 @@ Se define en `compose.yml` y **dos archivos de configuración**, porque el Colle
 | Archivo | Contenido | Estado |
 | --- | --- | --- |
 | `config/otel-collector-config.yml` | Núcleo: OTLP, procesadores, exportadores y los pipelines de apps, logs y trazas. | Activo. Portable: no depende del host. |
-| `config/otel-collector-host.yml` | Métricas de contenedor y de máquina (`docker_stats`, `hostmetrics`). | Deshabilitado. Solo Docker: necesita el socket y `/proc`, `/sys`. |
+| `config/otel-collector-host.yml` | Métricas de contenedor y de máquina (`docker_stats`, `hostmetrics`). | Opcional vía `options/host-stats.yml`. Solo Docker: necesita el socket y `/proc`, `/sys`. |
 
-La separación es la que permite exportar el monitoreo a otro entorno: el núcleo valida y arranca por sí solo, mientras que el perfil de host no valida sin él. Para activarlo hay que descomentar en `compose.yml` el montaje del archivo, los dos montajes de host, `user: "0:0"` y el segundo `--config`. En Kubernetes ese perfil se reemplaza por uno con `kubeletstats` y `hostPath`, sin tocar el núcleo.
+La separación es la que permite exportar el monitoreo a otro entorno: el núcleo valida y arranca por sí solo, mientras que el perfil de host no valida sin él. El perfil se activa con el override `options/host-stats.yml` (activo por defecto; se desactiva con `MONITORING_HOST_STATS=0`), mismo patrón que `options/volume-exporter.yml`: En Kubernetes ese perfil se reemplaza por uno con `kubeletstats` y `hostPath`, sin tocar el núcleo.
 
-Los pipelines activos son `logs` (OTLP hacia Loki en `http://loki:3100/otlp`), `metrics/apps` (OTLP hacia el exporter de Prometheus en `:9464`) y `traces` (OTLP hacia `tempo:4317`); `metrics/host` existe pero está deshabilitado. Los puertos de entrada son `4317` para OTLP gRPC, recomendado cuando el SDK lo soporta, y `4318` para OTLP HTTP, el más simple desde Node; `9464` es el que Prometheus scrapea.
+Los pipelines activos son `logs` (OTLP hacia Loki en `http://loki:3100/otlp`), `metrics/apps` (OTLP hacia el exporter de Prometheus en `:9464`) y `traces` (OTLP hacia `tempo:4317`); `metrics/host` existe vía `options/host-stats.yml` (activo por defecto; desactivar con `MONITORING_HOST_STATS=0`). Los puertos de entrada son `4317` para OTLP gRPC, recomendado cuando el SDK lo soporta, y `4318` para OTLP HTTP, el más simple desde Node; `9464` es el que Prometheus scrapea.
 
 Los procesadores explican el comportamiento de los datos: `memory_limiter` evita que el Collector exceda la memoria asignada, `batch` agrupa antes de exportar, `transform/metricas` borra la identidad de instancia solo en métricas (ver [Cardinalidad](#cardinalidad-en-escritorio)), y `cumulative_to_delta` con `delta_to_cumulative` reparan los contadores que se reinician (ver [Contadores](#contadores-que-se-reinician)). La cadena completa queda así:
 
@@ -208,7 +228,7 @@ Ese acumulado vive en el Collector, no en la aplicación, con `max_stale: 168h`:
 
 ### Métricas de host
 
-El pipeline `metrics/host` está deshabilitado por ahora. Cuando se active, no pasa por la reparación de contadores, porque ni `docker_stats` ni `hostmetrics` se reinician con la aplicación. Ambos receptores viven en `config/otel-collector-host.yml`, no en el núcleo: son lo único del Collector atado a Docker. `docker_stats` lee CPU, memoria, red y disco por contenedor desde el socket de Docker y por eso exige el montaje `/var/run/docker.sock` y correr como root con `user: "0:0"`, ambos comentados en `compose.yml`. `hostmetrics` lee `/proc` y `/sys` desde `/hostfs`; en Docker Desktop eso refleja la VM de Linux y no el Windows anfitrión, así que los valores de disco y red no son los del equipo real.
+El pipeline `metrics/host` va vía `options/host-stats.yml`, activo por defecto (mismo patrón que `options/volume-exporter.yml`; desactivar con `MONITORING_HOST_STATS=0 bash scripts/02_launch_monitoring.sh`, que construye `docker compose -f compose.yml up -d otel-collector`). No pasa por la reparación de contadores, porque ni `docker_stats` ni `hostmetrics` se reinician con la aplicación. Ambos receptores viven en `config/otel-collector-host.yml`, no en el núcleo: son lo único del Collector atado a Docker. El override añade al servicio `otel-collector` el montaje del archivo de host, el socket de Docker, `/:/hostfs` y `user: "0:0"`. Lo que gana el despliegue: CPU, memoria, red y disco por contenedor (`docker_stats`) y por máquina (`hostmetrics`), que son los datos de los paneles de Recursos. Lo que cuesta: el socket de Docker montado en el collector y correrlo como root, así que conviene solo en un entorno controlado. `hostmetrics` lee `/proc` y `/sys` desde `/hostfs`; en Docker Desktop eso refleja la VM de Linux y no el Windows anfitrión, así que los valores de disco y red no son los del equipo real. Sin el override (desactivado con `MONITORING_HOST_STATS=0`) esos paneles quedan sin datos, que es el comportamiento esperado.
 
 ## Riesgos conocidos
 
@@ -230,17 +250,17 @@ Traducido a MiB con el `mem_limit: 512m` actual: el tope duro son 384 MiB y el b
 
 **Por qué 512m y `GOMEMLIMIT: 256MiB`.** Con `mem_limit: 256m` y sin `GOMEMLIMIT`, el collector trepaba hasta 255 de 256 MiB: a 200 instancias del generador perdía 1 359 708 ítems en cinco minutos y terminaba reiniciándose. Con 512m y `GOMEMLIMIT: 256MiB`, ese mismo nivel pierde cero, se queda en 243 MiB (47,5 %) y no se reinicia. El mérito no está en el MiB añadido, que casi no se usa: está en `GOMEMLIMIT`, que impide que el montículo trepe hasta el techo. Si algún día hace falta más capacidad, sube `GOMEMLIMIT` antes que `mem_limit`, y mantenlo por debajo del blando.
 
-**La configuración no se recarga sola.** El Collector lee sus archivos al arrancar y no tiene recarga en caliente. Editar un YAML no cambia nada hasta reiniciar el proceso, y `docker compose up -d` **no** recrea el contenedor por un cambio de contenido, solo por un cambio en la definición del servicio. Para cambios de configuración: `docker compose restart otel-collector` o `./03_redeploy_monitoring.sh otel-collector`. En Kubernetes el equivalente es `kubectl rollout restart`, porque los ConfigMap tampoco reinician los pods por sí solos.
+**La configuración no se recarga sola.** El Collector lee sus archivos al arrancar y no tiene recarga en caliente. Editar un YAML no cambia nada hasta reiniciar el proceso, y `docker compose up -d` **no** recrea el contenedor por un cambio de contenido, solo por un cambio en la definición del servicio. Para cambios de configuración: `docker compose restart otel-collector` o `./scripts/03_redeploy_monitoring.sh otel-collector`. En Kubernetes el equivalente es `kubectl rollout restart`, porque los ConfigMap tampoco reinician los pods por sí solos.
 
 **El acumulado de contadores se pierde en cada reinicio del Collector.** `max_stale: 168h` tolera que un escritorio esté días apagado, pero no protege el estado del propio Collector: cada reinicio empieza de cero. En Compose pasa en cada redespliegue; en Kubernetes, en cada rollout y cada evicción.
 
-**Las métricas de host no son portables.** `docker_stats` depende del socket de Docker, que no existe en un cluster con containerd, y `hostmetrics` con `/:/hostfs` expone el filesystem del host. Hoy el perfil está deshabilitado justamente por eso.
+**Las métricas de host no son portables.** `docker_stats` depende del socket de Docker, que no existe en un cluster con containerd, y `hostmetrics` con `/:/hostfs` expone el filesystem del host. Hoy el perfil vive en un override opcional (`options/host-stats.yml`) justamente por eso: el base queda portable y quien lo active asume el socket y el root.
 
 **Solo los paneles de desktop están versionados.** Los dashboards de web, infraestructura y plataforma existen en disco pero no en git, así que en un clon nuevo solo aparecerá la carpeta `desktop`. `foldersFromFilesStructure` no crea carpetas vacías.
 
-**El plugin de Grafana no está en git.** `config/grafana/plugins` está ignorado, así que la imagen local se construye desde el árbol de trabajo: un clon nuevo sin ejecutar `00_init.sh` produce una imagen sin el plugin Infinity. El síntoma no es un error de despliegue sino un desplegable de aplicaciones vacío en los dashboards de trazas.
+**El plugin de Grafana no está en git.** `config/grafana/plugins` está ignorado, así que la imagen local se construye desde el árbol de trabajo: un clon nuevo sin ejecutar `scripts/00_init.sh` produce una imagen sin el plugin Infinity. El síntoma no es un error de despliegue sino un desplegable de aplicaciones vacío en los dashboards de trazas.
 
-**Los scripts de reseteo borran sin preguntar.** `04_reset_metrics.sh` elimina series, logs y trazas; `05_reset_all.sh` borra además dashboards, usuarios y preferencias de Grafana. No hay copia automática: el respaldo es responsabilidad de quien los ejecuta.
+**Los scripts de reseteo borran sin preguntar.** `scripts/04_reset_metrics.sh` elimina series, logs y trazas; `scripts/05_reset_all.sh` borra además dashboards, usuarios y preferencias de Grafana. No hay copia automática: el respaldo es responsabilidad de quien los ejecuta.
 
 ## Conectar un proyecto Docker
 
@@ -277,7 +297,7 @@ MSYS_NO_PATHCONV=1 docker run --rm \
 
 En Windows hacen falta las dos precauciones: `MSYS_NO_PATHCONV=1` porque Git Bash reescribe las rutas que empiezan por `/`, y `pwd -W` porque Docker necesita la ruta con letra de unidad. En Linux o macOS basta con `-v ./config/otel-collector-config.yml:/a.yaml:ro`.
 
-El perfil de host no se puede validar de esa forma: `hostmetrics` exige que `/hostfs` exista y `docker_stats` el socket, y en un contenedor desechable no están. Ese perfil se valida levantándolo con `03_redeploy_monitoring.sh`.
+El perfil de host no se puede validar de esa forma: `hostmetrics` exige que `/hostfs` exista y `docker_stats` el socket, y en un contenedor desechable no están. Ese perfil se valida levantándolo con el override (activo por defecto): `bash scripts/02_launch_monitoring.sh`, o `MONITORING_HOST_STATS=1 bash scripts/02_launch_monitoring.sh` para reactivarlo tras desactivarlo (o `scripts/03_redeploy_monitoring.sh otel-collector` para recrear solo el collector).
 
 Para presupuestos de servidor menores existen perfiles de capacidad predefinidos, aplicables como override de compose y con su capacidad documentada en ops/s: ver [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).
 
@@ -291,10 +311,6 @@ docker compose restart otel-collector   # relee la configuración tras editarla
 docker compose down                     # conserva los volúmenes
 ```
 
-## Seguridad
-
-Hay cuatro medidas que no conviene saltarse: cambiar `GF_SECURITY_ADMIN_PASSWORD` antes de exponer Grafana, no publicar Loki, Tempo, Prometheus, VictoriaMetrics ni el Collector si no es necesario, poner cualquier exposición detrás de un proxy con HTTPS y autenticación, y mantener `auth_enabled: false` en Loki solo mientras esté en red privada. El perfil de métricas de host suma dos consideraciones propias, ya que monta el filesystem del host y exige root: activarlo conviene solo en un entorno controlado.
-
 ## Límites actuales
 
 | Servicio | CPU | Memoria | Reserva |
@@ -306,4 +322,4 @@ Hay cuatro medidas que no conviene saltarse: cambiar `GF_SECURITY_ADMIN_PASSWORD
 | OTel Collector | `0.50` | `512m` | `128m` |
 | Tempo | `0.50` | `384m` | `192m` |
 
-El compose base es el perfil **recommended**: presupuesto entero de 3 GiB de RAM y 3 núcleos de CPU, cuya suma de techos es 2432m y 3,0 núcleos. Existe un perfil de capacidad minimum (`compose.profile-minimum.yml`, presupuesto 2 GiB / 2 núcleos) y un perfil recommended explícito (`compose.profile-recommended.yml`, con los valores del base); se aplican como override de compose y el detalle está en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).
+El compose base es el perfil **recommended**: presupuesto entero de 3 GiB de RAM y 3 núcleos de CPU, cuya suma de techos es 2432m y 3,0 núcleos. Existe un perfil de capacidad minimum (`profiles/minimum.yml`, presupuesto 2 GiB / 2 núcleos) y un perfil recommended explícito (`profiles/recommended.yml`, con los valores del base); se aplican como override de compose (o con `MONITORING_PROFILE=minimum bash scripts/02_launch_monitoring.sh`) y el detalle está en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).

@@ -5,7 +5,7 @@
 #   2. descarga los plugins de Grafana que la imagen local copia durante el build
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR" || exit 1
+cd "$SCRIPT_DIR/.." || exit 1
 
 if [ ! -f .env ]; then
   cp .env.example .env

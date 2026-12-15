@@ -1,0 +1,22 @@
+# Override opcional: activa las métricas de host/contenedor del collector
+# (docker_stats + hostmetrics, pipeline metrics/host).
+# Activar con el helper (o a mano): docker compose -f compose.yml -f options/host-stats.yml up -d otel-collector
+# Desactivar: no pasarlo. Sin el override el collector arranca solo con el núcleo
+# portable; los paneles de Recursos (CPU/mem por contenedor y host) quedan sin
+# datos, que es el comportamiento esperado.
+# Requisitos y límites: necesita el socket de Docker y correr como root
+# (user: "0:0"); hostmetrics refleja la VM de Docker Desktop, no el Windows
+# anfitrión.
+# Nota: las rutas de montaje se resuelven contra el directorio del proyecto
+# (compose.yml), no contra este archivo, por eso sigue siendo ./config/.
+services:
+  otel-collector:
+    user: "0:0"
+    volumes:
+      - ./config/otel-collector-host.yml:/etc/otelcol-contrib/host.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/hostfs:ro
+    # Lista completa: el override sustituye el command del base.
+    command:
+      - "--config=/etc/otelcol-contrib/config.yaml"
+      - "--config=/etc/otelcol-contrib/host.yaml"

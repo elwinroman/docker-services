@@ -5,7 +5,7 @@
 # Suma de techos del perfil: 1,75 núcleos y 1856m de mem_limit (cabe en 2 GiB / 2 núcleos).
 #
 # Aplicar (desde monitoring/):
-#   docker compose -f compose.yml -f compose.profile-minimum.yml up -d
+#   docker compose -f compose.yml -f profiles/minimum.yml up -d
 # Volver al base (perfil recommended): docker compose -f compose.yml up -d
 #
 # ATENCIÓN: aplicar o revertir un perfil RECREA los contenedores y pierde el

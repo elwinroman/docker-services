@@ -9,7 +9,7 @@
 # con el resto de perfiles y visible sin leer el base.
 #
 # Aplicar (desde monitoring/):
-#   docker compose -f compose.yml -f compose.profile-recommended.yml up -d
+#   docker compose -f compose.yml -f profiles/recommended.yml up -d
 # Volver al base (es el mismo perfil): docker compose -f compose.yml up -d
 #
 # ATENCIÓN: aplicar o revertir un perfil RECREA los contenedores y pierde el
