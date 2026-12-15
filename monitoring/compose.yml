@@ -160,27 +160,6 @@ services:
     networks:
       - monitor
 
-  # Jaeger: retirado como segundo destino de trazas, se conserva para reactivar
-  # (junto con las dos líneas marcadas "jaeger" en config/otel-collector-config.yml).
-  #
-  #   jaeger:
-  #     image: cr.jaegertracing.io/jaegertracing/jaeger:2.22.0
-  #     container_name: jaeger
-  #     restart: unless-stopped
-  #     cpus: "0.50"
-  #     mem_limit: 512m
-  #     mem_reservation: 256m
-  #
-  #     ports:
-  #       - "${JAEGER_UI_PORT:-16686}:16686"
-  #
-  #     expose:
-  #       - "4317"
-  #       - "4318"
-  #
-  #     networks:
-  #       - monitor
-  #
 networks:
   monitor:
     name: monitoring

@@ -176,7 +176,6 @@ El Collector publica además su propia telemetría en `:8888` (`service.telemetr
 
 Tres precisiones que cuestan caro si se ignoran. `otelcol_deltatocumulative_streams_max_stale` **no** cuenta descartes: es la duración configurada de `max_stale` (604800 s), así que un `delta()` sobre ella vale siempre cero. Los contadores de esta telemetría **no llevan sufijo `_total`**, a diferencia de lo que asume `plataforma-collector.json`: de sus ocho métricas, cinco no existen con ese nombre (`otelcol_process_cpu_seconds_total`, `otelcol_receiver_accepted_spans_total`, `otelcol_receiver_refused_spans_total`, `otelcol_exporter_sent_spans_total` y `otelcol_exporter_send_failed_spans_total`), así que esos paneles siguen vacíos. Y las familias `otelcol_receiver_*` y `otelcol_exporter_sent_*` solo aparecen cuando hay tráfico OTLP: en un collector en reposo no existen, y su ausencia no es un fallo.
 
-Jaeger está retirado como segundo destino de trazas: el servicio queda comentado en `compose.yml` y el exportador en `config/otel-collector-config.yml`, listos para reactivar si alguna vez hiciera falta duplicar trazas fuera de Tempo.
 
 ### Tempo
 

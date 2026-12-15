@@ -87,10 +87,6 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
-  # otlp_grpc/jaeger:   # jaeger: descomentar junto con el servicio del compose
-  #   endpoint: jaeger:4317
-  #   tls:
-  #     insecure: true
   otlp_http/loki:
     endpoint: http://loki:3100/otlp
 
@@ -126,5 +122,4 @@ service:
       processors: [memory_limiter, batch]
       exporters:
         - otlp_grpc/tempo
-        # - otlp_grpc/jaeger   # jaeger: duplicaba trazas fuera de Tempo
     
