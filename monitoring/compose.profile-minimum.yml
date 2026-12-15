@@ -1,0 +1,49 @@
+# Perfil minimum — presupuesto entero de 2 GiB de RAM y 2 núcleos de CPU.
+# Override de solo recursos (CPU/memoria) sobre compose.yml. No toca imágenes,
+# puertos, volúmenes ni pipelines. Tabla de capacidad: docs/perfiles-capacidad.md.
+#
+# Suma de techos del perfil: 1,75 núcleos y 1856m de mem_limit (cabe en 2 GiB / 2 núcleos).
+#
+# Aplicar (desde monitoring/):
+#   docker compose -f compose.yml -f compose.profile-minimum.yml up -d
+# Volver al base (perfil recommended): docker compose -f compose.yml up -d
+#
+# ATENCIÓN: aplicar o revertir un perfil RECREA los contenedores y pierde el
+# estado del acumulador delta_to_cumulative; max_stale no sobrevive al reinicio.
+#
+# Regla GOMEMLIMIT: <55 % del mem_limit (blando del memory_limiter =
+# 75 % duro − 20 % spike). Con mem_limit 384m el blando es ~211 MiB:
+# GOMEMLIMIT queda en 192MiB.
+
+services:
+  otel-collector:
+    cpus: "0.50"
+    mem_limit: 384m
+    mem_reservation: 96m
+    environment:
+      GOMEMLIMIT: "192MiB"
+
+  prometheus:
+    cpus: "0.25"
+    mem_limit: 384m
+    mem_reservation: 192m
+
+  tempo:
+    cpus: "0.25"
+    mem_limit: 256m
+    mem_reservation: 128m
+
+  loki:
+    cpus: "0.25"
+    mem_limit: 128m
+    mem_reservation: 64m
+
+  victoriametrics:
+    cpus: "0.25"
+    mem_limit: 192m
+    mem_reservation: 96m
+
+  grafana:
+    cpus: "0.25"
+    mem_limit: 512m
+    mem_reservation: 256m

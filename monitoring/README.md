@@ -122,9 +122,9 @@ Se define en `compose.yml` y `config/loki-config.yml`, y persiste en `loki-data:
 
 ### Prometheus
 
-Se define en `compose.yml` y `config/prometheus.yml`, y persiste en `prometheus-data:/prometheus`. Scrapea cada 15 segundos y evalúa reglas cada 15 segundos. Retiene 180 días con un tope de 40 GB en disco (`PROMETHEUS_RETENTION` y `PROMETHEUS_RETENTION_SIZE`). Los targets configurados son los propios servicios: `prometheus:9090`, `otel-collector:9464` (datos del pipeline), `otel-collector:8888` (telemetría del propio collector), `loki:3100`, `tempo:3200` y `victoriametrics:8428`. Además replica todas las muestras a VictoriaMetrics por `remote_write` en `http://victoriametrics:8428/api/v1/write`, y el estado de los targets se consulta en `http://localhost:9090/targets`.
+Se define en `compose.yml` y `config/prometheus.yml`, y persiste en `prometheus-data:/prometheus`. Scrapea cada 15 segundos y evalúa reglas cada 15 segundos. Retiene 15 días con un tope de 40 GB (VictoriaMetrics guarda el histórico de 12 meses) en disco (`PROMETHEUS_RETENTION` y `PROMETHEUS_RETENTION_SIZE`). Los targets configurados son los propios servicios: `prometheus:9090`, `otel-collector:9464` (datos del pipeline), `otel-collector:8888` (telemetría del propio collector), `loki:3100`, `tempo:3200` y `victoriametrics:8428`. Además replica todas las muestras a VictoriaMetrics por `remote_write` en `http://victoriametrics:8428/api/v1/write`, y el estado de los targets se consulta en `http://localhost:9090/targets`.
 
-Las alertas viven en `config/prometheus-rules.yml` y se cargan con `rule_files`; se editan sin tocar `prometheus.yml` y se recargan en caliente con `curl -X POST http://localhost:9090/-/reload`, porque el servicio arranca con `--web.enable-lifecycle`. Son cinco y cubren lo que hoy se puede medir de verdad en el collector: scrape caído, acumulador cerca del tope, cola de salida llena, CPU al techo y RSS alto. La cabecera del archivo documenta qué métricas se descartaron y por qué.
+Las alertas viven en `config/prometheus-rules.yml` y se cargan con `rule_files`; se editan sin tocar `prometheus.yml` y se recargan en caliente con `curl -X POST http://localhost:9090/-/reload`, porque el servicio arranca con `--web.enable-lifecycle`. Son cinco sobre la salud del proceso —scrape caído, acumulador cerca del tope, cola de salida llena, CPU al techo y RSS alto— más el grupo `collector-descartes` con siete alertas que atribuyen la pérdida de datos al componente que la causa (ver [Riesgos conocidos](#riesgos-conocidos)). La cabecera del archivo documenta qué familias existen en este despliegue y cuáles no son observables.
 
 ### VictoriaMetrics
 
@@ -172,6 +172,18 @@ CoreBank se ejecuta en el equipo de cada usuario, así que cualquier etiqueta qu
 
 Trazas y logs conservan ambos datos, que es donde sí sirve saber en qué equipo ocurrió algo, pero en Loki ya no como labels indexados. **Si agregas una etiqueta de identidad por máquina a las métricas, la corrección se pierde.**
 
+### Calidad de la respuesta en la interfaz
+
+Los paneles de duración de escritorio no usan umbrales elegidos por comodidad: cada tramo del histograma `core.ui_event.duration` marca un límite documentado de la percepción humana. Las bandas y sus fuentes —Instantánea, Fluida, Perceptible, Tolerable, Necesita feedback, Espera notable y Abandono— están en [Calidad de la respuesta en la interfaz](docs/calidad-respuesta-ui.md), que es la única referencia de esos umbrales en el repositorio.
+
+La tabla de detalle y la dona de reparto usan **los mismos siete escalones de color**, para que un naranja signifique lo mismo en los dos paneles.
+
+Tres cosas que rompen una consulta de estos paneles en silencio:
+
+- **Las series desaparecen al cerrar la aplicación.** Una consulta instantánea no devuelve nada pasados cinco minutos. Los paneles usan `last_over_time(...[$__range])`, no `increase`.
+- **Los tramos llevan decimal**: el de un segundo es `le="1.0"`, no `le="1"`.
+- **Con pocas pulsaciones los percentiles exageran.** Son interpolación del tramo; la media es el valor exacto. El libro de SRE de Google explica el caso inverso: con volumen, la media esconde la cola.
+
 ### Índice de streams en Loki
 
 En Loki un label de stream es una entrada de índice, así que la cardinalidad se paga igual que en Prometheus. `service.instance.id` es un GUID que el SDK de OpenTelemetry genera en cada arranque del proceso: no identifica al equipo ni al usuario, identifica esa ejecución. Como label abría un stream por apertura de la aplicación en cada PC, sin techo: mil equipos que abren cinco veces al día son unos cinco mil streams diarios. Se observaron tres GUIDs distintos en 24 horas con una sola máquina.
@@ -192,6 +204,8 @@ La aplicación de escritorio arranca en cero cada vez, así que su acumulado baj
 
 Ese acumulado vive en el Collector, no en la aplicación, con `max_stale: 168h`: un escritorio puede pasar horas o días cerrado, y un `max_stale` corto descartaría el total entre sesiones. El precio de esta decisión está en [Riesgos conocidos](#riesgos-conocidos): el estado vive en memoria y eso condiciona cómo se escala.
 
+**Medido: la colisión temida no ocurre.** Con 5 instancias del generador, el collector reiniciado antes de la corrida y 150 s de estabilización, el acumulado reprodujo lo emitido (4 493 contra 4 822, −6,82 %, dentro de un ciclo de exportación pendiente). `cumulative_to_delta` separa las instancias por el start timestamp de la métrica, así que las etiquetas idénticas no las confunden. Dos alternativas se probaron y empeoran el resultado: sin el par el total oscila sin que se reinicie nada (817 → 724 → 939 → 810 con 5 instancias), y con `transform/metricas` movido al final se publica el acumulado de una sola instancia (−83,29 %). El orden actual se queda.
+
 ### Métricas de host
 
 El pipeline `metrics/host` está deshabilitado por ahora. Cuando se active, no pasa por la reparación de contadores, porque ni `docker_stats` ni `hostmetrics` se reinician con la aplicación. Ambos receptores viven en `config/otel-collector-host.yml`, no en el núcleo: son lo único del Collector atado a Docker. `docker_stats` lee CPU, memoria, red y disco por contenedor desde el socket de Docker y por eso exige el montaje `/var/run/docker.sock` y correr como root con `user: "0:0"`, ambos comentados en `compose.yml`. `hostmetrics` lee `/proc` y `/sys` desde `/hostfs`; en Docker Desktop eso refleja la VM de Linux y no el Windows anfitrión, así que los valores de disco y red no son los del equipo real.
@@ -202,11 +216,19 @@ Estas son las trampas del stack actual. Ninguna es un error: son consecuencias d
 
 **El pipeline de métricas no escala horizontalmente.** `delta_to_cumulative` guarda el acumulado en la memoria del proceso. Con una réplica todo es correcto; con dos o más, cada pod acumula su parte de cada métrica y los totales dejan de cuadrar. No habría error ni alerta: lo descubrirías por un reporte de negocio. Si algún día hace falta escalar, las salidas son separar roles dejando el pipeline con estado en una réplica, o mover el cálculo a PromQL con `increase()` para quedarse con un pipeline sin estado.
 
+Aviso medido sobre esa segunda salida: **no funciona mientras `transform/metricas` borre `service.instance.id`.** Sin el par, el total oscila aunque nada se reinicie (817 → 724 → 939 → 810 con 5 instancias), porque todas escriben el mismo conjunto de etiquetas. Y con `transform` movido al final, el exporter publica el acumulado de una sola de ellas (−83,29 %). Un pipeline sin estado exige conservar hasta Prometheus una etiqueta que distinga emisor y agregar con `sum by (...)` en PromQL, lo que hoy es inasumible: solo el nombre de procedimiento genera ~390 series con 5 instancias, y la familia `_bucket` llega a 6 256. Queda viable la primera salida: el pipeline con estado en una sola réplica.
+
 **gRPC no se balancea con un Service normal de Kubernetes.** OTLP gRPC mantiene una conexión HTTP/2 persistente por cliente, así que un `Service` ClusterIP manda todo el tráfico a un solo pod. Verías tres pods corriendo y solo uno trabajando. Para repartir de verdad hace falta un Service headless con el cliente en `round_robin`, una malla que balancee en capa 7, o una capa de agentes que distribuya.
+
+**Atribuir un descarte del Collector.** Cuando las entradas y salidas no cuadran, la pérdida ya no es anónima: el grupo `collector-descartes` de `config/prometheus-rules.yml` alerta sobre cada contador de descarte observable y su etiqueta dice quién perdió los datos — `receiver` y `transport` (otlp/grpc o http), `processor` (memory_limiter). Cubre rechazos y fallos del receiver por señal y el rechazo del limitador de memoria; el detalle de expresiones está en el propio archivo. Lo que sigue sin ser observable: `otelcol_exporter_send_failed_*` (el descarte al enviar a Tempo o Loki) y `otelcol_processor_memory_limiter_refused_{spans,log_records}` (el descarte del limitador en trazas y logs) no aparecieron ni una vez en 24 h con carga de las tres señales, así que no tienen alerta. Dos matices al leerlas: estas familias se registran en el momento del primer descarte, no al arrancar —hasta que ocurre uno, la serie no existe y la alerta queda silenciosa sin que sea error—, y la primera muestra de una familia recién creada no entra en `increase()`, así que el primer lote de un descarte de estreno puede no contar en la ventana de 5 min.
 
 **`max_streams: 5000` descarta en silencio.** Es el techo de series del acumulador: al alcanzarlo, las métricas nuevas se pierden sin aviso. Escalar réplicas no lo arregla, porque reparte el mismo problema; lo que lo arregla es recortar etiquetas. Es la señal a mirar antes de pensar en escalar cualquier cosa.
 
 **`memory_limiter` depende de que `mem_limit` esté definido.** Configurado por porcentajes (75 % de tope, 20 % de spike), el Collector calcula los MiB leyendo el cgroup del contenedor, así que acompaña cualquier cambio de `mem_limit` sin editar el YAML. El riesgo aparece si alguien quita ese límite: el porcentaje pasaría a calcularse sobre la memoria total de la máquina o de la VM y el limitador dejaría de proteger nada. Y el cálculo ocurre **solo al arrancar**: un cambio de memoria en caliente (`docker update`, o el in-place resize de Kubernetes) mueve el cgroup pero no el tope del Collector, que sigue autolimitándose al valor viejo hasta que se reinicie el proceso.
+
+Traducido a MiB con el `mem_limit: 512m` actual: el tope duro son 384 MiB y el blando 282 MiB, donde empieza a forzar GC (con el `mem_limit: 256m` anterior eran 192 y 141). En reposo, recién arrancado, el collector ocupa 39 MiB. Una ocupación del 67 % en reposo no es el estado normal: es la marca de agua alta de un proceso que ya procesó mucha telemetría, porque Go no devuelve memoria al sistema (`MADV_FREE`). Para saber cuánto ocupa de verdad, reinicia el collector y mide.
+
+**Por qué 512m y `GOMEMLIMIT: 256MiB`.** Con `mem_limit: 256m` y sin `GOMEMLIMIT`, el collector trepaba hasta 255 de 256 MiB: a 200 instancias del generador perdía 1 359 708 ítems en cinco minutos y terminaba reiniciándose. Con 512m y `GOMEMLIMIT: 256MiB`, ese mismo nivel pierde cero, se queda en 243 MiB (47,5 %) y no se reinicia. El mérito no está en el MiB añadido, que casi no se usa: está en `GOMEMLIMIT`, que impide que el montículo trepe hasta el techo. Si algún día hace falta más capacidad, sube `GOMEMLIMIT` antes que `mem_limit`, y mantenlo por debajo del blando.
 
 **La configuración no se recarga sola.** El Collector lee sus archivos al arrancar y no tiene recarga en caliente. Editar un YAML no cambia nada hasta reiniciar el proceso, y `docker compose up -d` **no** recrea el contenedor por un cambio de contenido, solo por un cambio en la definición del servicio. Para cambios de configuración: `docker compose restart otel-collector` o `./03_redeploy_monitoring.sh otel-collector`. En Kubernetes el equivalente es `kubectl rollout restart`, porque los ConfigMap tampoco reinician los pods por sí solos.
 
@@ -257,6 +279,8 @@ En Windows hacen falta las dos precauciones: `MSYS_NO_PATHCONV=1` porque Git Bas
 
 El perfil de host no se puede validar de esa forma: `hostmetrics` exige que `/hostfs` exista y `docker_stats` el socket, y en un contenedor desechable no están. Ese perfil se valida levantándolo con `03_redeploy_monitoring.sh`.
 
+Para presupuestos de servidor menores existen perfiles de capacidad predefinidos, aplicables como override de compose y con su capacidad documentada en ops/s: ver [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).
+
 Para el día a día: `docker compose ps` muestra el estado de los contenedores, `http://localhost:9090/targets` el de los targets de Prometheus, y `docker exec -it grafana wget -qO- http://loki:3100/ready` confirma que Loki responde desde dentro de la red.
 
 ## Comandos útiles
@@ -273,11 +297,13 @@ Hay cuatro medidas que no conviene saltarse: cambiar `GF_SECURITY_ADMIN_PASSWORD
 
 ## Límites actuales
 
-| Servicio | CPU | Memoria |
-| --- | --- | --- |
-| Grafana | `0.50` | `512m` |
-| Loki | `0.50` | `384m` |
-| Prometheus | `0.50` | `512m` |
-| VictoriaMetrics | `0.50` | `384m` |
-| OTel Collector | `0.25` | `256m` |
-| Tempo | `0.50` | `384m` |
+| Servicio | CPU | Memoria | Reserva |
+| --- | --- | --- | --- |
+| Grafana | `0.50` | `512m` | `256m` |
+| Loki | `0.50` | `256m` | `128m` |
+| Prometheus | `0.50` | `512m` | `256m` |
+| VictoriaMetrics | `0.50` | `256m` | `128m` |
+| OTel Collector | `0.50` | `512m` | `128m` |
+| Tempo | `0.50` | `384m` | `192m` |
+
+El compose base es el perfil **recommended**: presupuesto entero de 3 GiB de RAM y 3 núcleos de CPU, cuya suma de techos es 2432m y 3,0 núcleos. Existe un perfil de capacidad minimum (`compose.profile-minimum.yml`, presupuesto 2 GiB / 2 núcleos) y un perfil recommended explícito (`compose.profile-recommended.yml`, con los valores del base); se aplican como override de compose y el detalle está en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).

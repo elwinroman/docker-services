@@ -661,7 +661,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "CPU del proceso",
-      "description": "Segundos de CPU por segundo. La cuota del contenedor es 0,25: por encima de esa línea de forma sostenida, el sistema estrangula el proceso y las colas crecen.",
+      "description": "Segundos de CPU por segundo. La cuota del contenedor es 0,5: por encima de esa línea de forma sostenida, el sistema estrangula el proceso y las colas crecen.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -690,8 +690,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "vector(0.25)",
-          "legendFormat": "cuota de CPU (0,25)",
+          "expr": "vector(0.5)",
+          "legendFormat": "cuota de CPU (0,5)",
           "instant": false,
           "range": true
         }

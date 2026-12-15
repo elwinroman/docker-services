@@ -135,7 +135,8 @@ foreach ($n in $escalera) {
 # núcleos. El resto: pérdida material (ver UMBRAL_PERDIDA_*), cero
 # rechazos, cero fallos, uptime monótono y sin OOM kill.
 $PORCENTAJE_MEMORIA = 90.0
-$UMBRAL_CPU = 0.22
+# 88 % de la cuota de CPU del collector (0.5 en minimum y recommended).
+$UMBRAL_CPU = 0.44
 # La pérdida solo falla cuando es MATERIAL frente al volumen de entrada de la
 # misma ventana: se exige superar el MAYOR entre el umbral absoluto (100
 # ítems) y el relativo (0,1 % de la entrada de la ventana). Medido: 51 ítems

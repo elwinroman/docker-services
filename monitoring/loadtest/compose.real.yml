@@ -1,15 +1,11 @@
-# Generador de carga contra el STACK REAL de monitoreo.
-#
-# A diferencia de compose.loadtest.yml, aquí NO se levanta ningún collector ni
-# Prometheus: el único servicio es loadgen y envía por OTLP/gRPC al collector
-# de producción (otel-collector, host 4317/4318), que enruta métricas a
+# Generador de carga contra el STACK REAL: solo levanta loadgen, que envía por
+# OTLP/gRPC al collector de producción (host 4317/4318), que enruta métricas a
 # Prometheus, trazas a Tempo y logs a Loki. Proyecto de compose propio
-# (monitoring-realgen) para no mezclar contenedores, red ni volúmenes con
-# "monitoring" ni con "monitoring-loadtest".
+# (monitoring-realgen) para no mezclar contenedores, red ni volúmenes.
 #
-# Cómo escalar: docker compose -f compose.real.yml up -d --scale loadgen=N
-# Cómo desmontar: docker compose -f compose.real.yml down
-# (no toca ninguna pieza del stack real: solo se quitan los loadgen).
+# ATENCIÓN: la carga sintética ESCRIBE en los almacenes reales y solo caduca con
+# la retención. Escalar: up -d --scale loadgen=N · Desmontar: down (no toca el
+# stack real: solo se quitan los loadgen).
 
 services:
   loadgen:
@@ -18,45 +14,37 @@ services:
       dockerfile: Dockerfile
     image: monitoring-realgen-loadgen:latest
     restart: unless-stopped
-    # El generador no es el sujeto de la prueba: va holgado a propósito para que
-    # la medición no refleje su techo, sino el del collector de producción.
+    # Va holgado a propósito: la medición debe reflejar el techo del collector de
+    # producción, no el del generador.
     cpus: "2.0"
     mem_limit: 1g
     stop_grace_period: 30s
     environment:
-      # Collector de PRODUCCIÓN, publicado en el host en 4317/4318. Con
-      # host.docker.internal es alcanzable desde el contenedor en Windows y
-      # en Linux (ver extra_hosts).
+      # Collector de producción, publicado en el host; host.docker.internal es
+      # alcanzable desde el contenedor en Windows y Linux (ver extra_hosts).
       OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4317
-      # Límites de los histogramas: se leen al arrancar del Prometheus real
-      # (host, puerto 9090), igual que en la prueba aislada.
+      # Límites de los histogramas: se leen al arrancar del Prometheus real (:9090).
       BUCKETS_PROMETHEUS_URL: http://host.docker.internal:9090
       SIMULATED_INSTANCES: "${SIMULATED_INSTANCES:-1}"
       OPS_PER_SECOND_PER_INSTANCE: "${OPS_PER_SECOND_PER_INSTANCE:-2}"
       OTEL_EXPORT_INTERVAL_SECONDS: "${OTEL_EXPORT_INTERVAL_SECONDS:-60}"
       # 0 = correr indefinidamente, que es lo que la rampa necesita.
       DURATION_SECONDS: "${DURATION_SECONDS:-0}"
-      # Señales emitidas. Por defecto solo métricas, para no alterar el
-      # comportamiento del generador original. Para la prueba completa:
-      #   SIGNALS_ENABLED=metrics,traces,logs
-      # o equivalentemente EMIT_TRACES=1 y EMIT_LOGS=1.
+      # Por defecto solo métricas; para la prueba completa:
+      # SIGNALS_ENABLED=metrics,traces,logs (o EMIT_TRACES=1 y EMIT_LOGS=1).
       SIGNALS_ENABLED: "${SIGNALS_ENABLED:-}"
       EMIT_TRACES: "${EMIT_TRACES:-}"
       EMIT_LOGS: "${EMIT_LOGS:-}"
-      # Cada cuántos spans fallidos se emite un log (perfil medido: 200).
-      # Reducirlo solo para humo: en 3 minutos a nivel 1 no saldría ningún
-      # log con la proporción real.
+      # 200 (perfil medido); reducirlo solo para humo: con la proporción real no
+      # saldría ningún log en una prueba de 3 minutos.
       LOG_EVERY_N_FAILED_SPANS: "${LOG_EVERY_N_FAILED_SPANS:-}"
     extra_hosts:
-      # En Linux host.docker.internal no existe por defecto: host-gateway lo
-      # resuelve a la puerta de enlace del host.
+      # En Linux host.docker.internal no existe por defecto: host-gateway lo resuelve.
       - "host.docker.internal:host-gateway"
     networks:
       - realgen
 
-# Nombre de proyecto propio y distinto de "monitoring" y de
-# "monitoring-loadtest": docker compose -f compose.real.yml down elimina solo
-# los loadgen, su red y su imagen de proyecto; el stack real queda intacto.
+# Proyecto de compose propio: down elimina solo los loadgen, su red y su imagen.
 name: monitoring-realgen
 
 networks:

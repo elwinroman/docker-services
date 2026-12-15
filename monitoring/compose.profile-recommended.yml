@@ -1,0 +1,53 @@
+# Perfil recommended — presupuesto entero de 3 GiB de RAM y 3 núcleos de CPU.
+# Override de solo recursos (CPU/memoria) sobre compose.yml. No toca imágenes,
+# puertos, volúmenes ni pipelines. Tabla de capacidad: docs/perfiles-capacidad.md.
+#
+# Suma de techos del perfil: 3,0 núcleos y 2432m de mem_limit (cabe en 3 GiB / 3 núcleos).
+#
+# Este perfil es el RECOMMENDED y coincide exactamente con el compose.yml base:
+# existe como archivo explícito para que el presupuesto del default sea simétrico
+# con el resto de perfiles y visible sin leer el base.
+#
+# Aplicar (desde monitoring/):
+#   docker compose -f compose.yml -f compose.profile-recommended.yml up -d
+# Volver al base (es el mismo perfil): docker compose -f compose.yml up -d
+#
+# ATENCIÓN: aplicar o revertir un perfil RECREA los contenedores y pierde el
+# estado del acumulador delta_to_cumulative; max_stale no sobrevive al reinicio.
+#
+# Regla GOMEMLIMIT: <55 % del mem_limit (blando del memory_limiter =
+# 75 % duro − 20 % spike). Con mem_limit 512m el blando es ~282 MiB:
+# GOMEMLIMIT queda en 256MiB.
+
+services:
+  otel-collector:
+    cpus: "0.50"
+    mem_limit: 512m
+    mem_reservation: 128m
+    environment:
+      GOMEMLIMIT: "256MiB"
+
+  prometheus:
+    cpus: "0.50"
+    mem_limit: 512m
+    mem_reservation: 256m
+
+  tempo:
+    cpus: "0.50"
+    mem_limit: 384m
+    mem_reservation: 192m
+
+  loki:
+    cpus: "0.50"
+    mem_limit: 256m
+    mem_reservation: 128m
+
+  victoriametrics:
+    cpus: "0.50"
+    mem_limit: 256m
+    mem_reservation: 128m
+
+  grafana:
+    cpus: "0.50"
+    mem_limit: 512m
+    mem_reservation: 256m

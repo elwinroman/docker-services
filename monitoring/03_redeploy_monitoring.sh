@@ -15,16 +15,24 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
+# Perfil de recursos opcional (default: recomendado = compose.yml base).
+#   MONITORING_PROFILE=minimum bash 02_launch_monitoring.sh
+PROFILE="${MONITORING_PROFILE:-}"
+COMPOSE_FILES="-f compose.yml"
+if [ -n "$PROFILE" ]; then
+  [ -f "compose.profile-${PROFILE}.yml" ] || { echo "Perfil desconocido: $PROFILE (minimum|recommended)" >&2; exit 1; }
+  COMPOSE_FILES="$COMPOSE_FILES -f compose.profile-${PROFILE}.yml"
+fi
 
 echo ">>> Asegurando red externa 'monitoring'..."
 docker network inspect monitoring >/dev/null 2>&1 || docker network create monitoring
 
 if [ "$#" -gt 0 ]; then
   echo ">>> Redeploy de servicios: $*"
-  docker compose up -d --force-recreate "$@"
+  docker compose $COMPOSE_FILES up -d --force-recreate "$@"
 else
   echo ">>> Redeploy del stack monitoring..."
-  docker compose up -d --force-recreate --remove-orphans
+  docker compose $COMPOSE_FILES up -d --force-recreate --remove-orphans
 fi
 
 if [ "${PRUNE_IMAGES:-false}" = "true" ]; then

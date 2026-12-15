@@ -1,7 +1,5 @@
-# Núcleo del collector: recibe telemetría de las aplicaciones y la distribuye.
-#
-# Portable a propósito: aquí no debe haber nada que dependa del host donde corre.
-# Las métricas de contenedor y de máquina viven aparte, en otel-collector-host.yml.
+# Núcleo del collector: telemetría de las aplicaciones. Portable a propósito:
+# nada dependiente del host; las métricas de host viven en otel-collector-host.yml.
 
 receivers:
   otlp:
@@ -14,16 +12,14 @@ receivers:
 processors:
   memory_limiter:
     check_interval: 5s
-    # Porcentajes del límite del contenedor, no MiB fijos: el Collector lee el cgroup
-    # y se ajusta solo si cambia mem_limit en compose.yml (256m -> tope de 192 MiB).
+    # Porcentajes, no MiB fijos: el limiter lee el cgroup y se ajusta solo si cambia mem_limit.
     limit_percentage: 75
     spike_limit_percentage: 20
   batch:
     timeout: 5s
     send_batch_size: 1024
-  # Borra la identidad de instancia solo en métricas: Prometheus deriva el label
-  # instance de service.instance.id y agrega una serie por PC. Trazas y logs la conservan.
-  # Cuánto pesa y por qué: README -> Decisiones de diseño -> cardinalidad.
+  # Borra service.instance.id SOLO en métricas: Prometheus deriva el label
+  # instance de él y agrega una serie por PC. Trazas y logs lo conservan.
   transform/metricas:
     error_mode: ignore
     metric_statements:
@@ -31,46 +27,41 @@ processors:
         statements:
           - delete_key(attributes, "service.instance.id")
 
-  # Repara los contadores que se reinician con el proceso de escritorio, en dos pasos:
+  # Repara los contadores que se reinician con el proceso de escritorio:
   # acumulado -> incrementos -> acumulado estable que vive en el collector.
-  # Explicación y efecto en los gráficos: README -> Decisiones de diseño -> contadores.
   cumulative_to_delta:
+    # max_staleness 1h expira las series inactivas. Este processor NO soporta
+    # max_streams: su estado se acota por inactividad, no por conteo.
+    max_staleness: 1h
     include:
       match_type: strict
       metrics:
         - core.data_access.sp.duration
-        # db.client.operation.duration quedó fuera: medía la misma llamada SQL que la de arriba.
-        # Desde 2.0.0 la del SDK lleva el código de error y el tipo de excepción, y es la que leen
-        # los paneles de escritorio. La estándar sigue exportándose; solo deja de acumularse entre
-        # reinicios, que es lo que necesitan los procesos de escritorio, no los de web.
-        # Una por una: strict no admite comodines, y solo se listan las familias que emite
+        # db.client.operation.duration quedó fuera: medía la misma llamada SQL que la
+        # de arriba y desde 2.0.0 la del SDK lleva código de error, la de los paneles.
+        # Una por una: strict no admite comodines, y solo se listan las familias de
         # CoreBank para no gastar entradas de max_streams. Los gauge nunca entran.
         - core.ui_event.count
-        # Cuánto tardó el trabajo de cada gesto: el insert de un btnGrabar, la búsqueda de un
-        # cliente. Mismas etiquetas que el contador, así que no añade combinaciones nuevas.
+        # Duración del trabajo de cada gesto; mismas etiquetas que el contador,
+        # así que no añade combinaciones nuevas.
         - core.ui_event.duration
-        # Contador de errores de la aplicación. Sin etiquetas de negocio: una serie por
-        # servicio y entorno, así que apenas gasta entradas de max_streams.
+        # Errores de la aplicación, sin etiquetas de negocio: apenas gasta max_streams.
         - core.error.count
-        # Operaciones de negocio disparadas desde la interfaz. Sin esto el acumulado
-        # se reinicia en cada apertura de la aplicación de escritorio.
+        # Operaciones de negocio desde la interfaz; sin esto el acumulado se
+        # reinicia en cada apertura de la aplicación de escritorio.
         - core.ui_operation.duration
   delta_to_cumulative:
-    # El acumulado vive aquí, no en la aplicación: un escritorio puede estar días cerrado
-    # y un max_stale corto descartaría el total entre sesiones.
-    # max_streams debe cubrir la unión de todos los equipos: UI (formularios x controles x
-    # eventos) más la familia de procedimientos. Con ~2000 SPs reales y ~2900 combinaciones
-    # de UI, 5000 se queda corto y el desborde no avisa.
+    # El acumulado vive aquí, no en la app: un escritorio pasa días cerrado y un
+    # max_stale corto descartaría el total entre sesiones.
     max_stale: 168h
+    # Cubre la unión de cardinalidad UI (~2900) + SP (~2000); el desborde descarta en silencio.
     max_streams: 15000
 
 exporters:
   prometheus:
-    # Prometheus scrapea aquí las métricas recibidas por OTLP.
     endpoint: 0.0.0.0:9464
-    # Lista explícita a propósito: con "*" también entraban etiquetas de identidad por
+    # Lista explícita a propósito: con "*" entraban etiquetas de identidad por
     # máquina y el volumen de series se multiplicaba por cada PC.
-    # Detalle y números: README -> Decisiones de diseño -> cardinalidad.
     # Sustituye a resource_to_telemetry_conversion, deprecado en 0.164.
     resource_constant_labels:
       included:
@@ -89,10 +80,8 @@ exporters:
     endpoint: http://loki:3100/otlp
 
 service:
-  # Telemetría propia del collector, en :8888. Sin esto no existe ninguna métrica
-  # otelcol_* y el panel del collector se dibuja vacío.
-  # `level: detailed` habilita las métricas por componente; las familias de receiver
-  # y exporter solo aparecen cuando hay tráfico OTLP, no en reposo.
+  # Telemetría propia en :8888; sin level: detailed no existen las métricas
+  # otelcol_* que alimentan el panel del collector.
   telemetry:
     metrics:
       level: detailed
@@ -103,6 +92,7 @@ service:
                 host: 0.0.0.0
                 port: 8888
   pipelines:
+    # memory_limiter primero y batch último en todos los pipelines.
     # Apps -> OTLP -> Loki.
     logs:
       receivers: [otlp]

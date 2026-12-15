@@ -30,6 +30,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
+# Perfil de recursos opcional (default: recomendado = compose.yml base).
+#   MONITORING_PROFILE=minimum bash 02_launch_monitoring.sh
+PROFILE="${MONITORING_PROFILE:-}"
+COMPOSE_FILES="-f compose.yml"
+if [ -n "$PROFILE" ]; then
+  [ -f "compose.profile-${PROFILE}.yml" ] || { echo "Perfil desconocido: $PROFILE (minimum|recommended)" >&2; exit 1; }
+  COMPOSE_FILES="$COMPOSE_FILES -f compose.profile-${PROFILE}.yml"
+fi
 
 if [ "${1:-}" != "--si" ]; then
   echo "Esto BORRA todos los datos del stack de monitoring: dashboards, trazas, logs y metricas."
@@ -45,7 +53,7 @@ echo ">>> Deteniendo servicios y eliminando volumenes..."
 docker compose down -v
 
 echo ">>> Levantando el stack desde cero..."
-docker compose up -d
+docker compose $COMPOSE_FILES up -d
 
 echo ">>> Esperando a que los servicios respondan..."
 for intento in $(seq 1 30); do

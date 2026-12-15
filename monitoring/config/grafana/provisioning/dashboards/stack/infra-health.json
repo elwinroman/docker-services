@@ -126,7 +126,7 @@
       "id": 2,
       "type": "table",
       "title": "Servicios: estado y retención",
-      "description": "Estado del último scrape, y retención y límite de tamaño configurados. El collector no almacena: no aplica retención.",
+      "description": "Estado del último scrape y retención por servicio. La de Prometheus se lee en vivo; VM/Loki/Tempo son espejo de su config (no la exponen como métrica).",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -173,7 +173,7 @@
         },
         {
           "refId": "D",
-          "expr": "label_replace(vector(180), \"job\", \"prometheus\", \"\", \"\") or label_replace(vector(365), \"job\", \"victoriametrics\", \"\", \"\") or label_replace(vector(30), \"job\", \"loki\", \"\", \"\") or label_replace(vector(7), \"job\", \"tempo\", \"\", \"\")",
+          "expr": "(prometheus_tsdb_retention_limit_seconds / 86400) or label_replace(vector(365), \"job\", \"victoriametrics\", \"\", \"\") or label_replace(vector(30), \"job\", \"loki\", \"\", \"\") or label_replace(vector(7), \"job\", \"tempo\", \"\", \"\")",
           "datasource": {
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
@@ -1231,6 +1231,120 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "id": 105,
+      "type": "row",
+      "title": "Alertas",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 106,
+      "type": "table",
+      "title": "Alertas activas",
+      "description": "Alertas de Prometheus disparadas ahora. Vacío = nada firing. El detalle y el porqué de cada una vive en prometheus-rules.yml.",
+      "gridPos": {
+        "x": 0,
+        "y": 69,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "instant": true,
+          "format": "table",
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "alertstate": true,
+              "instance": true,
+              "job": true
+            },
+            "indexByName": {
+              "Alerta": 0,
+              "Severidad": 1
+            },
+            "renameByName": {
+              "alertname": "Alerta",
+              "severity": "Severidad"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severidad"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "warning": {
+                        "text": "warning",
+                        "color": "yellow",
+                        "index": 0
+                      },
+                      "critical": {
+                        "text": "critical",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
       }
     }
   ]

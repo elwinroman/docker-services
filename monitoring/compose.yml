@@ -24,8 +24,8 @@ services:
       GF_SMTP_FROM_NAME: ${GF_SMTP_FROM_NAME:-Grafana}
       GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL:-}
       GF_SERVER_SERVE_FROM_SUB_PATH: ${GF_SERVER_SERVE_FROM_SUB_PATH:-false}
-      # El plugin ya está en la imagen: no hay nada que descargar al arrancar, y se
-      # evita que el instalador de fondo ensucie el log en un servidor sin egreso.
+      # El plugin ya está en la imagen: no hay descarga al arrancar ni instalador
+      # que ensucie el log en un servidor sin egreso.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
     networks:
       - monitor
@@ -38,8 +38,8 @@ services:
     container_name: loki
     restart: unless-stopped
     cpus: "0.50"
-    mem_limit: 384m
-    mem_reservation: 192m
+    mem_limit: 256m
+    mem_reservation: 128m
     expose:
       - "3100"
     volumes:
@@ -71,7 +71,7 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-180d}
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
       - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-40GB}
       - --web.enable-lifecycle
     networks:
@@ -83,8 +83,8 @@ services:
     container_name: victoriametrics
     restart: unless-stopped
     cpus: "0.50"
-    mem_limit: 384m
-    mem_reservation: 192m
+    mem_limit: 256m
+    mem_reservation: 128m
     ports:
       - "${VICTORIAMETRICS_PORT:-8428}:8428"
     volumes:
@@ -100,22 +100,26 @@ services:
     image: otel/opentelemetry-collector-contrib:0.164.0
     container_name: otel-collector
     restart: unless-stopped
-    cpus: "0.25"
-    mem_limit: 256m
-    mem_reservation: 64m
+    cpus: "0.50"
+    # Perfil recomendado (presupuesto entero: 3 GiB de RAM / 3 núcleos de CPU).
+    # Recomendado y default. Tabla y porqués: docs/perfiles-capacidad.md
+    mem_limit: 512m
+    mem_reservation: 128m
+    environment:
+      # GOMEMLIMIT < 55 % del mem_limit (blando del limiter). Ver docs/perfiles-capacidad.md
+      GOMEMLIMIT: "256MiB"
     ports:
       - "${OTEL_GRPC_PORT:-4317}:4317"
       - "${OTEL_HTTP_PORT:-4318}:4318"
     expose:
       - "9464"
-      # Telemetría propia del collector, que Prometheus scrapea como
-      # otel-collector-self. Es la única fuente de las métricas otelcol_*.
+      # Telemetría propia del collector: única fuente de las métricas otelcol_*.
       - "8888"
     volumes:
       # Núcleo del collector: telemetría de las aplicaciones. Portable.
       - ./config/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
-      # Perfil de métricas de host: deshabilitado. Para activarlo, descomenta este
-      # montaje, los dos siguientes y el segundo --config, y vuelve a poner user: "0:0".
+      # Perfil de métricas de host, deshabilitado: para activarlo descomenta estos
+      # montajes y el segundo --config, y vuelve a poner user: "0:0".
       # - ./config/otel-collector-host.yml:/etc/otelcol-contrib/host.yaml:ro
       # - /var/run/docker.sock:/var/run/docker.sock:ro
       # - /:/hostfs:ro
@@ -151,9 +155,8 @@ services:
     networks:
       - monitor
 
-  # Jaeger: retirado como segundo destino de trazas, se conserva para reactivar.
-  # Para reactivarlo: descomentar este bloque y las dos lineas marcadas como
-  # "jaeger" en config/otel-collector-config.yml.
+  # Jaeger: retirado como segundo destino de trazas, se conserva para reactivar
+  # (junto con las dos líneas marcadas "jaeger" en config/otel-collector-config.yml).
   #
   #   jaeger:
   #     image: cr.jaegertracing.io/jaegertracing/jaeger:2.22.0

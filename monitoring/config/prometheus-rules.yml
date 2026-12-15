@@ -1,22 +1,43 @@
 # Reglas de alerta del stack de monitoreo.
 #
-# Se cargan con `rule_files` desde prometheus.yml y se recargan en caliente:
+# Se cargan con rule_files desde prometheus.yml y se recargan en caliente:
 #   curl -X POST http://localhost:9090/-/reload
 #
 # Criterio de admisión de una regla aquí: la métrica debe existir en ESTE
 # despliegue y su tipo debe admitir la expresión. Verificado el 2026-12-03:
 #
-#   - Los contadores de la telemetría propia NO llevan sufijo `_total`.
-#   - `otelcol_deltatocumulative_streams_*`, `otelcol_exporter_queue_*` y
-#     `otelcol_process_memory_rss` son gauges: no admiten `rate()`.
-#   - `otelcol_process_cpu_seconds` es counter.
-#   - `otelcol_deltatocumulative_streams_max_stale` es un valor de configuración
+#   - Los contadores de la telemetría propia NO llevan sufijo _total.
+#   - otelcol_deltatocumulative_streams_*, otelcol_exporter_queue_* y
+#     otelcol_process_memory_rss son gauges: no admiten rate().
+#   - otelcol_process_cpu_seconds es counter.
+#   - otelcol_deltatocumulative_streams_max_stale es un valor de configuración
 #     (la duración de max_stale, 604800 s), NO un contador de descartes: un
-#     `delta()` sobre él vale siempre 0. No se usa para alertar.
-#   - `otelcol_receiver_*` y `otelcol_exporter_sent_*` solo existen cuando hay
-#     tráfico OTLP. Se quitaron las reglas que dependían de ellas
-#     (`receiver_refused_metric_points`, `exporter_send_failed_metric_points`):
-#     en un collector en reposo no existen y la alerta no puede dispararse.
+#     delta() sobre él vale siempre 0. No se usa para alertar.
+#   - otelcol_receiver_* y otelcol_exporter_sent_* solo existen cuando hay
+#     tráfico OTLP: en un collector en reposo no existen, y su ausencia no es
+#     un fallo. Se quitaron las reglas que dependían de ellas en su día
+#     (receiver_refused_metric_points, exporter_send_failed_metric_points)
+#     porque entonces el collector estaba en reposo. Verificado en vivo el
+#     2026-12-14 con las tres señales en tránsito (benchmark de carga):
+#
+#       · otelcol_receiver_refused_metric_points acumuló 1 254 796 rechazos
+#         en 24 h (otlp/grpc; http llegó a 1 584): punto de descarte real.
+#       · otelcol_receiver_failed_{metric_points,spans,log_records} existen
+#         (fallos al recibir: datos perdidos por error, no por presión).
+#       · otelcol_processor_memory_limiter_refused_metric_points acumuló
+#         1 256 380 rechazos en 24 h: el limitador sí descarta de verdad.
+#       · otelcol_exporter_send_failed_* no apareció ni una sola vez en 24 h:
+#         sin alerta, el descarte en el envío a Tempo/Loki no es observable.
+#       · otelcol_processor_memory_limiter_refused_{spans,log_records} nunca
+#         aparecieron: sin alerta, solo el descarte del limitador en métricas
+#         es observable.
+#
+#     Consecuencia operativa: estas familias se registran en el momento del
+#     primer descarte, no al arrancar el proceso (la serie del limitador
+#     desapareció al reiniciar el collector y vuelve con el primer rechazo).
+#     Mientras la serie no existe, increase() no devuelve nada y la alerta
+#     queda sin datos sin dispararse: no dispara en falso, pero el primer
+#     lote de un descarte recién aparecido puede no contar en la ventana.
 
 groups:
   - name: otel-collector
@@ -30,7 +51,7 @@ groups:
           severity: critical
         annotations:
           summary: "El collector no responde a Prometheus"
-          description: "up{job=otel-collector-self} lleva 2 minutos en 0. Revisa `docker logs otel-collector`."
+          description: "up{job=otel-collector-self} lleva 2 minutos en 0. Revisa docker logs otel-collector."
 
       # El acumulador de contadores se está llenando. Gauges, comparación directa.
       # Al llegar al 100 % los streams nuevos se descartan sin marca.
@@ -54,7 +75,7 @@ groups:
           summary: "Cola de exportación al {{ $value | humanizePercentage }}"
           description: "El destino no absorbe el ritmo. Mira Tempo o Loki antes de tocar el collector."
 
-      # CPU pegada al techo del contenedor. El techo es `cpus: "0.25"` en
+      # CPU pegada al techo del contenedor. El techo es cpus: "0.25" en
       # compose.yml: si lo cambias, actualiza el umbral. No distingue uso legítimo
       # de estrangulamiento; para eso hace falta cgroup (cfs_throttled).
       - alert: CollectorCpuEnElTecho
@@ -66,14 +87,98 @@ groups:
           summary: "El collector lleva 15 min con la CPU al tope (0,25)"
           description: "Haz la prueba A/B subiendo cpus a 0.5 y compara latencia interna y cola. Si nada mejora, el cuello no era CPU."
 
-      # Memoria del proceso frente al límite del contenedor (256m). Umbral en
-      # 235 MiB: el collector en reposo ya ronda los 197 MiB de RSS, así que un
-      # umbral de 200 dispararía sin motivo.
+      # Memoria del proceso frente al límite del contenedor (512m). Umbral en
+      # 471 MiB, el mismo 92 % que se usaba sobre 256m.
+      # Ojo con esta métrica: el RSS sobreestima. Medido con 200 instancias del
+      # generador, otelcol_process_memory_rss marcaba 405 MiB mientras docker
+      # stats mostraba 243 MiB de cgroup, una brecha de ~1,65x. El
+      # memory_limiter lee el cgroup, no esta métrica, así que la alerta avisa
+      # de que algo crece; no predice el OOM.
       - alert: CollectorMemoriaAlta
-        expr: otelcol_process_memory_rss > 235 * 1024 * 1024
+        expr: otelcol_process_memory_rss > 471 * 1024 * 1024
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "El collector usa más de 235 MiB de RSS (límite 256m)"
-          description: "Quedan menos de 21 MiB antes del OOM. El tope del memory_limiter (75 %) ya está por debajo del RSS observado en reposo: sube mem_limit a 384m o 512m."
+          summary: "El collector usa más de 471 MiB de RSS (límite 512m)"
+          description: "El RSS supera el 92 % del límite del contenedor. Compara con docker stats antes de actuar: el cgroup es la medida que usa el memory_limiter y suele quedar muy por debajo del RSS."
+
+  # Descartes del collector con atribución de componente. Cada contador
+  # conserva sus etiquetas (receiver, transport, processor), así que la alerta
+  # dice QUIÉN descartó y qué señal perdió. Se usa increase(...[5m]) > 0
+  # sobre el contador sin sufijo _total. Cuando la familia todavía no existe
+  # (se registra con el primer descarte, no al arrancar), la expresión no
+  # devuelve nada y la alerta no dispara: silencio sano, no error.
+  - name: collector-descartes
+    rules:
+      # El receiver rechaza datos que ya le llegaron por la red: presión,
+      # backpressure o apagado. Siguiente mirada: el limitador (memory_limiter)
+      # y la cola de salida.
+      - alert: ReceiverRechazaMetricas
+        expr: increase(otelcol_receiver_refused_metric_points[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) rechazó {{ $value | humanize }} métricas en 5 min"
+          description: "Datos de métricas descartados al entrar. Mira otelcol_processor_memory_limiter_refused_metric_points y la cola de salida (otelcol_exporter_queue_size) para localizar el cuello; docker logs otel-collector para el motivo."
+
+      - alert: ReceiverRechazaTrazas
+        expr: increase(otelcol_receiver_refused_spans[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) rechazó {{ $value | humanize }} spans en 5 min"
+          description: "Trazas descartadas al entrar. Mira la cola de salida hacia Tempo (otelcol_exporter_queue_size{exporter=\"otlp_grpc/tempo\"}) y docker logs otel-collector para el motivo."
+
+      - alert: ReceiverRechazaLogs
+        expr: increase(otelcol_receiver_refused_log_records[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) rechazó {{ $value | humanize }} registros en 5 min"
+          description: "Logs descartados al entrar. Mira la cola de salida hacia Loki (otelcol_exporter_queue_size{exporter=\"otlp_http/loki\"}) y docker logs otel-collector para el motivo."
+
+      # Fallos al recibir (errores de decodificación o de transporte): datos
+      # perdidos por error, no por presión. Distinto del rechazo de arriba.
+      - alert: ReceiverFallaMetricas
+        expr: increase(otelcol_receiver_failed_metric_points[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) perdió {{ $value | humanize }} métricas por fallo al recibir en 5 min"
+          description: "Fallo de recepción (no rechazo por presión): suele ser un cliente enviando OTLP malformado. docker logs otel-collector tiene el error exacto."
+
+      - alert: ReceiverFallaTrazas
+        expr: increase(otelcol_receiver_failed_spans[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) perdió {{ $value | humanize }} spans por fallo al recibir en 5 min"
+          description: "Fallo de recepción (no rechazo por presión): suele ser un cliente enviando OTLP malformado. docker logs otel-collector tiene el error exacto."
+
+      - alert: ReceiverFallaLogs
+        expr: increase(otelcol_receiver_failed_log_records[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El receiver {{ $labels.receiver }} ({{ $labels.transport }}) perdió {{ $value | humanize }} registros por fallo al recibir en 5 min"
+          description: "Fallo de recepción (no rechazo por presión): suele ser un cliente enviando OTLP malformado. docker logs otel-collector tiene el error exacto."
+
+      # El limitador de memoria descarta cuando el proceso se acerca a su tope
+      # (75 % de mem_limit). Es el punto que separa saturación real de cuello
+      # aguas abajo. Solo la variante de métricas es observable: las variantes
+      # de spans y log_records nunca aparecieron en este despliegue.
+      - alert: LimitadorRechazaMetricas
+        expr: increase(otelcol_processor_memory_limiter_refused_metric_points[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "El memory_limiter rechazó {{ $value | humanize }} métricas en 5 min"
+          description: "El collector está en su tope de memoria (75 % de mem_limit) y suelta datos para no morir. Mira otelcol_process_memory_rss, docker stats otel-collector y el patrón de carga; subir GOMEMLIMIT antes que mem_limit (ver README)."

@@ -37,7 +37,7 @@ Advertencia: contra el stack real la carga sintética ESCRIBE en el Prometheus, 
 | Criterio                        | Umbral              | Fuente                                    |
 | ------------------------------- | ------------------- | ----------------------------------------- |
 | Memoria del collector           | mediana de 5 muestras < 90 % del límite del contenedor (hoy 512 MiB) | `docker stats` (cgroup), 5 muestras separadas 5 s |
-| CPU del collector               | < 0,22 núcleos      | `rate(otelcol_process_cpu_seconds[1m])`   |
+| CPU del collector               | < 0,44 núcleos      | `rate(otelcol_process_cpu_seconds[1m])`   |
 | Puntos perdidos                 | pérdida material: > max(100, 0,1 % de la entrada de la ventana) | `incoming/outgoing_items[5m]` + entrada (`Entr_5m`) |
 | Rechazados y fallos (3 señales) | = 0                 | `otelcol_receiver_refused_*[5m]` / `otelcol_receiver_failed_*[5m]` |
 | Uptime del collector            | monótono            | `otelcol_process_uptime`                  |

@@ -15,6 +15,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR" || exit 1
+# Perfil de recursos opcional (default: recomendado = compose.yml base).
+#   MONITORING_PROFILE=minimum bash 02_launch_monitoring.sh
+PROFILE="${MONITORING_PROFILE:-}"
+COMPOSE_FILES="-f compose.yml"
+if [ -n "$PROFILE" ]; then
+  [ -f "compose.profile-${PROFILE}.yml" ] || { echo "Perfil desconocido: $PROFILE (minimum|recommended)" >&2; exit 1; }
+  COMPOSE_FILES="$COMPOSE_FILES -f compose.profile-${PROFILE}.yml"
+fi
 
 echo ">>> Deteniendo servicios que usan volúmenes de datos..."
 docker compose stop prometheus victoriametrics loki tempo
@@ -29,7 +37,7 @@ echo ">>> Reiniciando el collector para descartar el acumulado delta..."
 docker compose restart otel-collector
 
 echo ">>> Levantando servicios de datos..."
-docker compose up -d prometheus victoriametrics loki tempo
+docker compose $COMPOSE_FILES up -d prometheus victoriametrics loki tempo
 
 echo ">>> Métricas, trazas y logs reiniciados. Estado actual:"
 docker compose ps prometheus victoriametrics loki tempo otel-collector

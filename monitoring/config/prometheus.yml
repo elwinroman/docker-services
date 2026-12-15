@@ -1,17 +1,15 @@
 global:
-  # Frecuencia global de recolección de métricas.
-  # 15s da buena resolución para dashboards de TPS/latencia sin ser demasiado agresivo.
+  # 15s: buena resolución para dashboards de TPS/latencia sin ser agresivo.
   scrape_interval: 15s
-  # Frecuencia de evaluación de reglas/alertas cuando se agreguen rules.
   evaluation_interval: 15s
 
-# Reglas de alerta: cardinalidad del acumulador, rechazos por memoria, cola de salida
-# y CPU al tope. Se montan como archivo aparte para poder editarlas sin tocar este.
+# Reglas de alerta: cardinalidad del acumulador, rechazos por memoria, cola de
+# salida y CPU al tope. Archivo aparte para editarlas sin tocar este.
 rule_files:
   - /etc/prometheus/rules.yml
 
-# Prometheus conserva una ventana operativa local y replica muestras a VictoriaMetrics
-# para histórico de largo plazo mediante remote_write.
+# Prometheus conserva una ventana operativa local y replica a VictoriaMetrics
+# para el histórico de largo plazo mediante remote_write.
 remote_write:
   - url: http://victoriametrics:8428/api/v1/write
     queue_config:
@@ -21,34 +19,30 @@ remote_write:
       max_shards: 10
 
 scrape_configs:
-  # Métricas internas de Prometheus.
   - job_name: prometheus
     static_configs:
       - targets: ["prometheus:9090"]
 
-  # Métricas internas de VictoriaMetrics.
   - job_name: victoriametrics
     static_configs:
       - targets: ["victoriametrics:8428"]
 
-  # Métricas internas del Collector y métricas exportadas desde apps via OTLP.
-  - job_name: otel-collector
+  # Métricas de las APLICACIONES vía collector (:9464, core_*). Distinto a propósito
+  # del job -self (:8888), que es la salud del propio collector.
+  - job_name: otel-collector-apps
     static_configs:
       - targets: ["otel-collector:9464"]
 
-  # Telemetría propia del collector en :8888: cardinalidad del acumulador, cola de
-  # salida, CPU y memoria del proceso. Sin este job el panel del collector se dibuja
-  # vacío, porque ninguna de esas series existe.
+  # Salud del propio collector en :8888: cardinalidad del acumulador, cola de salida,
+  # CPU y memoria del proceso. Sin este job el panel del collector se dibuja vacío.
   - job_name: otel-collector-self
     static_configs:
       - targets: ["otel-collector:8888"]
 
-  # Métricas internas de Loki.
   - job_name: loki
     static_configs:
       - targets: ["loki:3100"]
 
-  # Métricas internas de Tempo.
   - job_name: tempo
     static_configs:
       - targets: ["tempo:3200"]
