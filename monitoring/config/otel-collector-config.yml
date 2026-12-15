@@ -68,6 +68,9 @@ exporters:
         - "service.name"
         - "service.version"
         - "deployment.environment*"
+        # docker_stats pone el nombre del contenedor como resource attribute; sin
+        # esto todos los contenedores colapsan en una sola serie sin nombre.
+        - "container.name"
   otlp_grpc/tempo:
     endpoint: tempo:4317
     tls:
