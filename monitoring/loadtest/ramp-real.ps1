@@ -237,6 +237,8 @@ function Get-FallosVeredicto {
         [Nullable[double]]$MemoriaMaxMib = $null,
         [int]$MuestrasMemoria = 0,
         [Nullable[double]]$CpuNucleos = $null,
+        # Cuota de CPU del contenedor; el umbral escala con ella (88 % de la cuota).
+        [double]$CuotaCpu = 0.5,
         [Nullable[double]]$Perdida = $null,
         # Volumen de entrada de la misma ventana de 5m que la pérdida.
         [Nullable[double]]$EntradaVentana = $null,
@@ -266,8 +268,9 @@ function Get-FallosVeredicto {
     }
 
     # CPU en núcleos, umbral sin cambios.
-    if ($null -ne $CpuNucleos -and $CpuNucleos -ge $UMBRAL_CPU) {
-        $motivos += ("CPU {0:N4} núcleos >= {1}" -f $CpuNucleos, $UMBRAL_CPU)
+    $umbralCpu = $UMBRAL_CPU * ($CuotaCpu / 0.5)
+    if ($null -ne $CpuNucleos -and $CpuNucleos -ge $umbralCpu) {
+        $motivos += ("CPU {0:N4} núcleos >= {1}" -f $CpuNucleos, $umbralCpu)
     }
 
     # Pérdida MATERIAL: falla solo si supera el mayor entre el umbral absoluto
@@ -384,6 +387,9 @@ foreach ($n in $escalera) {
     $rssBytes = Get-PromValor "max(otelcol_process_memory_rss)"
     # CPU en núcleos: contador propio del collector (sin sufijo _total en 0.164).
     $cpu = Get-PromValor "max(rate(otelcol_process_cpu_seconds[1m]))"
+    # Cuota real del contenedor: el umbral de CPU escala con ella (88 %).
+    $nano = docker inspect $CollectorContainer --format '{{.HostConfig.NanoCpus}}' 2>$null
+    $cuota = if ($nano -and [double]$nano -gt 0) { [double]$nano / 1e9 } else { 0.5 }
     # Pérdida: ítems que entran menos los que salen en la ventana de 5m.
     $perdida = Get-PromValor "sum(increase(otelcol_processor_incoming_items[5m])) - sum(increase(otelcol_processor_outgoing_items[5m]))"
     # Volumen de entrada de la MISMA ventana: materialidad de la pérdida.
@@ -418,6 +424,7 @@ foreach ($n in $escalera) {
         MemoriaMaxMib     = $memMax
         MuestrasMemoria   = $memMuestras
         CpuNucleos        = $cpu
+        CuotaCpu          = $cuota
         Perdida           = $perdida
         EntradaVentana    = $entrada
         Rechazados        = $rechazados

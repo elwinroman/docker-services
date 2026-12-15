@@ -152,6 +152,12 @@ Comprobar "PASA reporta minimo 230 y maximo 474 de memoria como aviso" (@($v.Avi
 # Umbrales sin cambios: CPU 0.22 y memoria 90 %.
 Comprobar "el umbral de memoria sigue en 90%" ($PORCENTAJE_MEMORIA -eq 90.0)
 Comprobar "el umbral de CPU es 0.44 nucleos (88 % de la cuota 0.5)" ($UMBRAL_CPU -eq 0.44)
+# El umbral de CPU escala con la cuota del contenedor (88 %).
+$v = Get-FallosVeredicto -CpuNucleos 0.5 -CuotaCpu 1.0
+Comprobar "CPU 0.5 con cuota 1.0 no falla (umbral 0.88)" (@($v.Motivos | Where-Object { $_ -like "CPU*" }).Count -eq 0)
+$v = Get-FallosVeredicto -CpuNucleos 0.9 -CuotaCpu 1.0
+Comprobar "CPU 0.9 con cuota 1.0 falla (umbral 0.88)" (@($v.Motivos | Where-Object { $_ -like "CPU*" }).Count -gt 0)
+
 Comprobar "el umbral absoluto de perdida es 100 items" ($UMBRAL_PERDIDA_ABSOLUTA -eq 100.0)
 Comprobar "el umbral relativo de perdida es 0.001" ($UMBRAL_PERDIDA_RELATIVO -eq 0.001)
 # El criterio de memoria depende del límite que recibe, no de una constante
