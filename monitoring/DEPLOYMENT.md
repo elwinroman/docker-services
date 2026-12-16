@@ -1,6 +1,6 @@
 # Despliegue del stack de observabilidad desde cero
 
-Guía paso a paso para levantar el stack de monitoreo (`monitoring/compose.yml`) en una máquina o servidor nuevo: requisitos, configuración, arranque, verificación y operación del día a día. Los comandos se ejecutan desde la carpeta `monitoring/` del repositorio.
+Guía paso a paso para levantar el stack de monitoreo (`monitoring/compose.yml`) en una máquina o servidor nuevo: requisitos, configuración, arranque, verificación y operación del día a día.
 
 ## Índice
 
@@ -16,7 +16,6 @@ Guía paso a paso para levantar el stack de monitoreo (`monitoring/compose.yml`)
 
 ## Requisitos
 
-- **Docker** con **Docker Compose v2** (subcomando `docker compose`). No hay fallback a `docker-compose` v1 en esta guía.
 - **Acceso a internet solo en el paso 1**: `scripts/00_init.sh` descarga los plugins de Grafana desde grafana.com. Después, el arranque del stack no necesita egreso (el compose desactiva el instalador de plugins en caliente con `GF_PLUGINS_PREINSTALL_DISABLED=true`).
 - **Puertos publicados al host** (valores por defecto de `compose.yml`; el puerto real lo decide `.env`):
 
@@ -181,3 +180,26 @@ Para medir la capacidad con carga real: [loadtest/README.md](loadtest/README.md)
 - **Prometheus recarga las reglas en caliente** con `curl -X POST http://localhost:9090/-/reload` (el servicio arranca con `--web.enable-lifecycle`). Las reglas viven en `config/prometheus-rules.yml`, separadas de `config/prometheus.yml` para poder editarlas sin tocar el scrape. El resto de la configuración de Prometheus sí exige recrear el contenedor.
 - **Regla de `GOMEMLIMIT`: que quede por debajo del 55 % del `mem_limit`** del collector. El `memory_limiter` calcula su tope blando como 75 % duro − 20 % spike (= 55 % del `mem_limit`) y `GOMEMLIMIT` debe actuar antes que ese descarte. Valores en uso: 384m → `192MiB` (minimum), 512m → `256MiB` (recommended/base), 768m → `384MiB` (maximum). Si el montículo vivo superara `GOMEMLIMIT`, subir `GOMEMLIMIT` antes que `mem_limit`.
 - **Aplicar un perfil o un extra RECREA los contenedores** (`up -d` detecta el cambio de definición). Dos consecuencias: se pierde el estado del acumulador `delta_to_cumulative` (vive en la memoria del collector, con `max_stale: 168h` que no sobrevive al reinicio), y los totales acumulados empiezan de cero hasta que las aplicaciones vuelvan a emitir. No hay aviso ni alerta; planificar los cambios de perfil fuera de ventanas de medición.
+
+- **Grafana no baja de 512m.** En reposo ya usa 344–400 MiB; cualquier límite menor lo pone al borde del OOM sin tráfico real.
+- **Los techos de los perfiles son la cifra conservadora para pedir presupuesto.** Los picos reales bajo carga son menores; mídelos en los paneles de Recursos del tablero de infraestructura antes de ajustar a la baja.
+## Seguridad y exposición de puertos
+
+Principio: **solo se expone al exterior lo que un cliente externo necesita consumir**. Todo lo demás es del host o de la red interna. El punto de control es el firewall del servidor y el gateway (todo inbound bloqueado por defecto); el compose publica al host, no al exterior.
+
+| Puerto | Servicio | Expuesto vía gateway | Consumidor |
+| --- | --- | --- | --- |
+| 3000 | Grafana | **Sí** | Usuarios (interfaz de consulta) |
+| 4317 / 4318 | Collector OTLP | **Sí** | Apps que envían telemetría |
+| 9090 | Prometheus | No | Solo host: diagnóstico y rampa de carga |
+| 8428 | VictoriaMetrics | No | Solo host: histórico/debug |
+| 3100 / 3200 | Loki / Tempo | No | Solo red interna `monitoring` |
+| 9100 / 9464 / 8888 | volume-exporter / scrape del collector | No | Solo red interna `monitoring` |
+
+En la práctica:
+
+- El gateway acepta solo 3000 y 4317/4318 desde fuera, cifra con TLS y exige credenciales antes de reenviar.
+- 9090 y 8428 no se aceptan desde fuera: solo se usan desde el propio servidor.
+- Capa extra opcional: publicar esos dos puertos como `127.0.0.1:9090` y `127.0.0.1:8428` en el compose, para que solo escuchen dentro de la máquina. Así, aunque el firewall se configure mal, nadie de fuera llega (dos capas independientes).
+- Motivo concreto para 9090: Prometheus arranca con `--web.enable-lifecycle`, que habilita `/-/quit`, un endpoint que apaga el proceso con un POST. Si 9090 fuera alcanzable desde la red, cualquiera podría apagar el monitoreo.
+
