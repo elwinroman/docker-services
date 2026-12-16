@@ -17,33 +17,33 @@
 
 services:
   otel-collector:
-    cpus: "1.00"
+    cpus: "0.50"
     mem_limit: 768m
     mem_reservation: 192m
     environment:
       GOMEMLIMIT: "384MiB"
 
   prometheus:
-    cpus: "0.75"
+    cpus: "0.50"
     mem_limit: 768m
     mem_reservation: 384m
 
   tempo:
-    cpus: "0.75"
+    cpus: "0.25"
     mem_limit: 512m
     mem_reservation: 256m
 
   loki:
-    cpus: "0.50"
+    cpus: "0.10"
     mem_limit: 256m
     mem_reservation: 128m
 
   victoriametrics:
-    cpus: "0.50"
+    cpus: "0.10"
     mem_limit: 256m
     mem_reservation: 128m
 
   grafana:
-    cpus: "0.50"
+    cpus: "0.25"
     mem_limit: 512m
     mem_reservation: 256m

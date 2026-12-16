@@ -7,7 +7,7 @@ services:
     image: monitoring-grafana:13.3.0
     container_name: grafana
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.25"
     mem_limit: 512m
     mem_reservation: 256m
     ports:
@@ -37,7 +37,7 @@ services:
     image: grafana/loki:3.7.9
     container_name: loki
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.10"
     mem_limit: 256m
     mem_reservation: 128m
     expose:
@@ -59,7 +59,7 @@ services:
     image: prom/prometheus:v3.15.1
     container_name: prometheus
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.25"
     mem_limit: 512m
     mem_reservation: 256m
     ports:
@@ -88,7 +88,7 @@ services:
     image: victoriametrics/victoria-metrics:v1.155.0
     container_name: victoriametrics
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.10"
     mem_limit: 256m
     mem_reservation: 128m
     ports:
@@ -107,7 +107,7 @@ services:
     image: otel/opentelemetry-collector-contrib:0.164.0
     container_name: otel-collector
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.25"
     # Perfil recomendado (presupuesto entero: 3 GiB de RAM / 3 núcleos de CPU).
     # Recomendado y default. Tabla y porqués: docs/perfiles-capacidad.md
     mem_limit: 512m
@@ -142,7 +142,7 @@ services:
     image: grafana/tempo:3.1.1
     container_name: tempo
     restart: unless-stopped
-    cpus: "0.50"
+    cpus: "0.25"
     mem_limit: 384m
     mem_reservation: 192m
     expose:
