@@ -22,10 +22,11 @@ cd "$SCRIPT_DIR/.." || exit 1
 . "$SCRIPT_DIR/lib/compose-args.sh"
 
 echo ">>> Deteniendo servicios que usan volúmenes de datos..."
-docker compose stop prometheus victoriametrics loki tempo
+# volume-exporter monta los cuatro volúmenes: hay que pararlo para poder borrarlos.
+docker compose $COMPOSE_FILES stop prometheus victoriametrics loki tempo volume-exporter
 
 echo ">>> Eliminando contenedores detenidos para liberar volúmenes..."
-docker compose rm -f prometheus victoriametrics loki tempo
+docker compose $COMPOSE_FILES rm -f prometheus victoriametrics loki tempo volume-exporter
 
 echo ">>> Eliminando volúmenes de métricas, trazas y logs..."
 docker volume rm monitoring_prometheus-data monitoring_victoriametrics-data monitoring_loki-data monitoring_tempo-data
@@ -35,7 +36,7 @@ echo ">>> Reiniciando el collector para descartar el acumulado delta..."
 docker compose $COMPOSE_FILES up -d --force-recreate otel-collector
 
 echo ">>> Levantando servicios de datos..."
-docker compose $COMPOSE_FILES up -d prometheus victoriametrics loki tempo
+docker compose $COMPOSE_FILES up -d prometheus victoriametrics loki tempo volume-exporter
 
 echo ">>> Métricas, trazas y logs reiniciados. Estado actual:"
-docker compose ps prometheus victoriametrics loki tempo otel-collector
+docker compose $COMPOSE_FILES ps prometheus victoriametrics loki tempo volume-exporter otel-collector
