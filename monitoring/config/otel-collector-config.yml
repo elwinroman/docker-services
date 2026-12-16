@@ -27,9 +27,6 @@ processors:
     # Porcentajes, no MiB fijos: el limiter lee el cgroup y se ajusta solo si cambia mem_limit.
     limit_percentage: 75
     spike_limit_percentage: 20
-  batch:
-    timeout: 5s
-    send_batch_size: 1024
   # Borra service.instance.id SOLO en métricas: Prometheus deriva el label
   # instance de él y agrega una serie por PC. Trazas y logs lo conservan.
   transform/metricas:
@@ -87,8 +84,22 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
+    # Batching a nivel de exporter (sustituye al batch processor, deprecated en 0.167):
+    # mismos 5 s / 1024 ítems que tenía el processor.
+    sending_queue:
+      enabled: true
+      batch:
+        flush_timeout: 5s
+        min_size: 1024
+        max_size: 8192
   otlp_http/loki:
     endpoint: http://loki:3100/otlp
+    sending_queue:
+      enabled: true
+      batch:
+        flush_timeout: 5s
+        min_size: 1024
+        max_size: 8192
 
 service:
   # Extensiones activas: el autenticador de la entrada OTLP.
@@ -105,21 +116,21 @@ service:
                 host: 0.0.0.0
                 port: 8888
   pipelines:
-    # memory_limiter primero y batch último en todos los pipelines.
+    # memory_limiter primero en todos los pipelines; el batching vive en los exporters push (sending_queue.batch).
     # Apps -> OTLP -> Loki.
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [otlp_http/loki]
     # Apps -> OTLP -> reparación de contadores -> endpoint :9464 -> Prometheus scrape.
     metrics/apps:
       receivers: [otlp]
-      processors: [memory_limiter, transform/metricas, cumulative_to_delta, delta_to_cumulative, batch]
+      processors: [memory_limiter, transform/metricas, cumulative_to_delta, delta_to_cumulative]
       exporters: [prometheus]
     # Apps -> OTLP -> Tempo.
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters:
         - otlp_grpc/tempo
     

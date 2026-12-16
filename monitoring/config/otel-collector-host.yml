@@ -41,5 +41,5 @@ service:
     # reinician con la aplicación.
     metrics/host:
       receivers: [docker_stats, hostmetrics]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [prometheus]

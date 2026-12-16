@@ -183,6 +183,8 @@ Se define en `compose.yml` y `config/tempo.yml`, y persiste en `tempo-data:/var/
 
 ## Decisiones de diseño
 
+**Batching en exporters, no processor.** El batching vive en los exporters push** (`sending_queue.batch` en `otlp_grpc/tempo` y `otlp_http/loki`, 5 s / 1024 ítems). El `batch` processor quedó fuera de los pipelines: deprecated en collector 0.167 y eliminado en v0.177 (~may 2027). En los exporters Prometheus (pull) no hay batching de envío porque no envían. Migración certificada neutra con rampa 25→300 (cero pérdida, cifras equivalentes).
+
 Esta sección explica el *por qué* de las partes que parecen redundantes o arbitrarias. Los comentarios en los dos archivos del Collector (`otel-collector-config.yml` y `otel-collector-host.yml`) y en `loki-config.yml` solo apuntan aquí: el detalle de diseño vive en un único lugar.
 
 ### Cardinalidad en escritorio
