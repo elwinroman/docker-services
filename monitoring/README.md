@@ -183,6 +183,15 @@ Se define en `compose.yml` y `config/tempo.yml`, y persiste en `tempo-data:/var/
 
 ## Decisiones de diseño
 
+### Dashboards: fuente de verdad y fases
+
+- **Fuente de verdad: este repo**, carpeta propia `monitoring/dashboards/{stack,corebank}/`. Los uids son la identidad: inmutables tras creados; Grafana reconcilia por uid (mover de repo no duplica ni rompe enlaces).
+- **Schema v2 en los 9** (Grafana ≥13 como piso). Nunca downgrade v2→v1: perdería constructos exclusivos de v2 (scenes, cursorSync, layout). Los v1 se convirtieron a v2 vía API de Grafana, no a mano.
+- **Fase 1 (default):** bind del working tree; editar JSON → ~30 s, autocontenido. **Fase 2:** option `dashboards-sync` (sidecar git-sync) sirve el HEAD commiteado de este repo o de un repo de dashboards; activarla no requiere repo aparte.
+- **Repo de dashboards aparte** solo si aparece un segundo dueño o confidencialidad; migrar = cambiar `DASHBOARDS_REPO_URL` + subpath del provider (~30 min, sin tocar uids). El token es de repo completo: dominios confidenciales de otros equipos ⇒ repo separado, no subcarpeta.
+- Imports manuales de JSON solo como emergencia/backups, con commit de vuelta si el cambio se queda; nunca fuente de verdad.
+
+
 **Batching en exporters, no processor.** El batching vive en los exporters push** (`sending_queue.batch` en `otlp_grpc/tempo` y `otlp_http/loki`, 5 s / 1024 ítems). El `batch` processor quedó fuera de los pipelines: deprecated en collector 0.167 y eliminado en v0.177 (~may 2027). En los exporters Prometheus (pull) no hay batching de envío porque no envían. Migración certificada neutra con rampa 25→300 (cero pérdida, cifras equivalentes).
 
 Esta sección explica el *por qué* de las partes que parecen redundantes o arbitrarias. Los comentarios en los dos archivos del Collector (`otel-collector-config.yml` y `otel-collector-host.yml`) y en `loki-config.yml` solo apuntan aquí: el detalle de diseño vive en un único lugar.

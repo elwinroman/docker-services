@@ -1,0 +1,44 @@
+# Option: dashboards desde un repositorio externo (git-sync sidecar).
+#
+# Fase 2 = activar con MONITORING_DASHBOARDS_SYNC=1 (helper de scripts/lib/compose-args.sh).
+# Fase 1 (por defecto, APAGADA): Grafana lee los dashboards del bind de este repo.
+# Al pasar a fase 2, el provider lee el repo sincronizado (HEAD commiteado) y los
+# dashboards del bind dejan de cargarse (siguen en el repo como respaldo).
+#
+# Variables en .env:
+#   DASHBOARDS_REPO_URL    URL del repo (p.ej. http://10.5.5.201/<tu-usuario>/observability-dashboards.git)
+#   DASHBOARDS_REPO_REF    rama (default main)
+#   DASHBOARDS_REPO_TOKEN  token de lectura (read_repository)
+#
+# Por defecto sirve desde ESTE repo (docker-services): pon DASHBOARDS_REPO_URL a su URL.
+# Si infra crea un repo de dashboards aparte, cambia solo esa URL y el subpath del provider.
+# El path que carga Grafana se fija en config/grafana/provisioning/dashboards-sync.yaml (monitoring/dashboards).
+
+services:
+  dashboards-sync:
+    image: registry.k8s.io/git-sync/git-sync:v4.4.0
+    container_name: dashboards-sync
+    restart: unless-stopped
+    cpus: "0.10"
+    mem_limit: 64m
+    environment:
+      GITSYNC_REPO: ${DASHBOARDS_REPO_URL:?define DASHBOARDS_REPO_URL en .env}
+      GITSYNC_REF: ${DASHBOARDS_REPO_REF:-main}
+      GITSYNC_ROOT: /git
+      GITSYNC_PERIOD: 30s
+      GITSYNC_USERNAME: oauth2
+      GITSYNC_PASSWORD: ${DASHBOARDS_REPO_TOKEN:?define DASHBOARDS_REPO_TOKEN en .env}
+    volumes:
+      - dashboards-git:/git
+    networks:
+      - monitor
+
+  grafana:
+    volumes:
+      # Repo sincronizado, solo lectura.
+      - dashboards-git:/dashboards-git:ro
+      # Provider alternativo: apunta al repo sincronizado en vez de los dashboards locales.
+      - ./config/grafana/provisioning/dashboards-sync.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+
+volumes:
+  dashboards-git:

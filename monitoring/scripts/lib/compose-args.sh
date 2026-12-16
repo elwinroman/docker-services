@@ -8,6 +8,7 @@
 #   MONITORING_PROFILE          (minimum|recommended|maximum) — override de recursos (opcional)
 #   MONITORING_HOST_STATS       (activar: 1|true|yes, desactivar: 0|false|no) — métricas de host/contenedor
 #   MONITORING_VOLUME_EXPORTER  (activar: 1|true|yes, desactivar: 0|false|no) — sidecar volume-exporter
+#   MONITORING_DASHBOARDS_SYNC  (activar: 1|true|yes; default apagado) — dashboards desde repo externo
 #
 # Por defecto (sin variables) incluye host-stats y volume-exporter; se desactivan
 # poniendo la variable a 0, false o no. Ejemplo de desactivado:
@@ -49,6 +50,11 @@ esac
 case "${MONITORING_VOLUME_EXPORTER:-1}" in
   0|false|no) ;;
   *) COMPOSE_FILES="$COMPOSE_FILES -f options/volume-exporter.yml" ;;
+esac
+
+case "${MONITORING_DASHBOARDS_SYNC:-0}" in
+  1|true|yes) COMPOSE_FILES="$COMPOSE_FILES -f options/dashboards-sync.yml" ;;
+  *) ;;
 esac
 
 export COMPOSE_FILES

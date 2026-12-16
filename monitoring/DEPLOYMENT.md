@@ -1,205 +1,122 @@
-# Despliegue del stack de observabilidad desde cero
+# Despliegue del stack de observabilidad
 
-Guía paso a paso para levantar el stack de monitoreo (`monitoring/compose.yml`) en una máquina o servidor nuevo: requisitos, configuración, arranque, verificación y operación del día a día.
-
-## Índice
-
-- [Requisitos](#requisitos)
-- [Paso 0: crear `.env`](#paso-0-crear-env)
-- [Paso 1: preparar plugins de Grafana (`00_init.sh`)](#paso-1-preparar-plugins-de-grafana-00_initsh)
-- [Paso 2: crear la red externa (`01_create_environment.sh`)](#paso-2-crear-la-red-externa-01_create_environmentsh)
-- [Paso 3: levantar el stack (`02_launch_monitoring.sh`)](#paso-3-levantar-el-stack-02_launch_monitoringsh)
-- [Paso 4: verificación del despliegue](#paso-4-verificación-del-despliegue)
-- [Seguridad de la entrada OTLP (bearer token)](#seguridad-de-la-entrada-otlp-bearer-token)
-- [Operación posterior](#operación-posterior)
-- [Problemas conocidos](#problemas-conocidos)
+Guía operativa para levantar y operar `monitoring/compose.yml`. Las decisiones de diseño (dashboards, batching, perfiles) viven en [README.md](README.md#decisiones-de-diseño); la evidencia de capacidades en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).
 
 ## Requisitos
 
-- **Acceso a internet solo en el paso 1**: `scripts/00_init.sh` descarga los plugins de Grafana desde grafana.com. Después, el arranque del stack no necesita egreso (el compose desactiva el instalador de plugins en caliente con `GF_PLUGINS_PREINSTALL_DISABLED=true`).
-- **Puertos publicados al host** (valores por defecto de `compose.yml`; el puerto real lo decide `.env`):
+- Internet solo en el paso 1 (descarga de plugins). Después el arranque no necesita egreso.
+- Puertos publicados al host (el real lo decide `.env`): `3000` Grafana, `4317`/`4318` Collector OTLP, `9090` Prometheus, `8428` VictoriaMetrics. Loki, Tempo y los endpoints de scrape del Collector (`9464`/`8888`) no publican puerto: solo red interna.
+- Recursos por perfil (capacidad medida con rampa de tres señales):
 
-| Puerto host | Servicio | Para qué |
+| Perfil | Presupuesto | Margen / techo sin pérdida / rotura |
 | --- | --- | --- |
-| `3000` (`GRAFANA_PORT`) | Grafana | Interfaz de consulta |
-| `4317` (`OTEL_GRPC_PORT`) | OTel Collector | OTLP gRPC (entrada de telemetría de las apps) |
-| `4318` (`OTEL_HTTP_PORT`) | OTel Collector | OTLP HTTP (entrada de telemetría de las apps) |
-| `9090` (`PROMETHEUS_PORT`) | Prometheus | Métricas recientes y estado de targets (`/targets`) |
-| `8428` (`VICTORIAMETRICS_PORT`) | VictoriaMetrics | Histórico de métricas (UI en `/vmui`) |
+| `minimum` | 2 GiB / 2 núcleos | 200 / 600 / 800 ops/s |
+| `recommended` (base) | 3 GiB / 3 núcleos | 400 / 800 / 1000 ops/s |
+| `maximum` | 4 GiB / 4 núcleos | 1000 / ≥1200 / no alcanzada |
 
-  Loki, Tempo y el endpoint de métricas del Collector (`9464` y `8888`) no publican puerto al host: solo son alcanzables dentro de la red Docker.
-- **Recursos mínimos según perfil de capacidad** (presupuesto entero del servidor y capacidad medida con la rampa de tres señales):
-
-| Perfil | Presupuesto | Capacidad medida (margen / techo sin pérdida / rotura) |
-| --- | --- | --- |
-| `minimum` | 2 GiB RAM / 2 núcleos | 200 / 600 / 800 ops/s |
-| `recommended` (base, default) | 3 GiB RAM / 3 núcleos | 400 / 800 / 1000 ops/s |
-| `maximum` | 4 GiB RAM / 4 núcleos | 1000 / ≥1200 ops/s / rotura no alcanzada (≥1200) |
-
-  El detalle por perfil (techos por servicio, picos reales, cuellos dominantes y método de medición) está en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md). Sin override, el base ya es el perfil `recommended`.
-
-## Paso 0: crear `.env`
+## Paso 0: `.env`
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # 00_init.sh lo hace solo si no existe
 ```
 
-`scripts/00_init.sh` (paso siguiente) hace esta copia automáticamente si `.env` no existe; el comando manual solo hace explícito ese paso. `.env.example` es la plantilla con todas las variables y sus valores por defecto.
+Ajustar antes del primer arranque: `GF_SECURITY_ADMIN_USER/PASSWORD` (siempre antes de exponer Grafana), `OTEL_COLLECTOR_TOKEN` (obligatorio, ver abajo), y solo si aplica: puertos (`*_PORT`), retenciones (`PROMETHEUS_RETENTION`/`_SIZE`, `VICTORIAMETRICS_RETENTION`, `LOKI_RETENTION_PERIOD`, `TEMPO_TRACE_RETENTION`), `GF_SERVER_ROOT_URL`/`SERVE_FROM_SUB_PATH` (proxy/subpath), `GF_SMTP_*` (correo). Las retenciones solo aplican al arrancar el contenedor: cambiarlas exige recrearlo.
 
-Qué conviene ajustar en `.env` antes del primer arranque:
-
-| Variable | Defecto en `compose.yml` | Cuándo tocarla |
-| --- | --- | --- |
-| `GF_SECURITY_ADMIN_USER` / `GF_SECURITY_ADMIN_PASSWORD` | `admin` / `admin` | Siempre antes de exponer Grafana fuera de localhost: las credenciales iniciales del login. |
-| `GRAFANA_PORT` | `3000` | Puerto de Grafana; solo si hay colisión con otro servicio. |
-| `OTEL_GRPC_PORT`, `OTEL_HTTP_PORT` | `4317`, `4318` | Solo si hay colisión con otro servicio. |
-| `PROMETHEUS_PORT`, `VICTORIAMETRICS_PORT` | `9090`, `8428` | Solo si hay colisión con otro servicio. |
-| `PROMETHEUS_RETENTION` | `15d` | Ventana operativa local de Prometheus. |
-| `PROMETHEUS_RETENTION_SIZE` | `40GB` | Tope de disco de la TSDB de Prometheus. |
-| `VICTORIAMETRICS_RETENTION` | `12` | Meses de histórico en VictoriaMetrics. |
-| `LOKI_RETENTION_PERIOD` / `LOKI_MAX_QUERY_LOOKBACK` | `720h` / `720h` | Retención y ventana de consulta de logs (30 días por defecto). |
-| `TEMPO_TRACE_RETENTION` | `168h` | Retención de trazas (7 días por defecto). |
-| `OTEL_COLLECTOR_TOKEN` | — (obligatorio) | Token de la entrada OTLP: sin él el compose no valida. Generación y rotación en [Seguridad de la entrada OTLP](#seguridad-de-la-entrada-otlp-bearer-token). |
-| `GF_SERVER_ROOT_URL` / `GF_SERVER_SERVE_FROM_SUB_PATH` | vacío / `false` | Si Grafana se sirve detrás de un proxy o bajo un subpath. |
-| `GF_SMTP_*` | deshabilitado | Solo si se quiere notificación por correo. |
-
-Las retenciones solo se aplican al arrancar el contenedor correspondiente: cambiarlas después exige recrearlo (`scripts/03_redeploy_monitoring.sh <servicio>`).
-
-## Paso 1: preparar plugins de Grafana (`00_init.sh`)
+## Paso 1: plugins de Grafana
 
 ```bash
 bash scripts/00_init.sh
 ```
 
-Qué hace:
+Crea `.env` si falta y descarga en `config/grafana/plugins/` seis plugins con versión fija (Infinity, exploretraces, lokiexplore, metricsdrilldown, pyroscope, advisor). No están en git: `grafana/Dockerfile` los copia al construir la imagen local `monitoring-grafana` (tag en `compose.yml`). Si falla, el build posterior falla con `COPY not found`; reejecutar descarga solo lo que falta.
 
-1. Crea `.env` desde `.env.example` solo si no existe (no pisa un `.env` ya editado).
-2. Descarga en `config/grafana/plugins/` los seis plugins de Grafana con versión fija: `yesoreyeram-infinity-datasource 4.1.5`, `grafana-exploretraces-app 3.1.0`, `grafana-lokiexplore-app 3.1.0`, `grafana-metricsdrilldown-app 3.1.0`, `grafana-pyroscope-app 3.1.0` y `grafana-advisor-app 1.1.1`. Si un plugin ya está en disco, lo salta con `OK: <plugin> ya presente`.
-
-Este paso es obligatorio y su resultado no está en git: `grafana/Dockerfile` copia esos plugins durante el build de la imagen local `monitoring-grafana:13.3.0`. Si alguno falla (el script reintenta tres veces), el script termina con código de error y el build posterior fallará con `COPY not found`; no queda una imagen a medio construir. Reejecutar el script tras el fallo solo descarga lo que falta.
-
-## Paso 2: crear la red externa (`01_create_environment.sh`)
+## Paso 2: red externa
 
 ```bash
 bash scripts/01_create_environment.sh
 ```
 
-Crea la red Docker externa `monitoring` (si ya existe, no hace nada). El compose la declara como `external: true`, así que sin este paso ningún contenedor arranca. Es también la red a la que se conectan los proyectos que envían telemetría al Collector (ver [Conectar un proyecto Docker](README.md#conectar-un-proyecto-docker) en el README).
+Crea la red Docker externa `monitoring` (idempotente). Sin ella ningún contenedor arranca; es también la red de los proyectos que envían telemetría.
 
-## Paso 3: levantar el stack (`02_launch_monitoring.sh`)
+## Paso 3: levantar
 
 ```bash
 bash scripts/02_launch_monitoring.sh
 ```
 
-Levanta el stack completo (7 contenedores: los 6 servicios + `volume-exporter`) con perfil `recommended`, métricas de host/contenedor y disco por servicio. Los tres ajustes son opcionales:
+Levanta 7 contenedores (6 servicios + `volume-exporter`). Ajustes opcionales:
 
-| Qué trae | Por defecto | Cómo cambiarlo |
+| Qué | Por defecto | Cambiar |
 | --- | --- | --- |
-| Perfil de capacidad | `recommended` | `MONITORING_PROFILE=minimum\|maximum` |
-| CPU y memoria por contenedor y host | activo | `MONITORING_HOST_STATS=0` para apagar |
-| Disco por servicio | activo | `MONITORING_VOLUME_EXPORTER=0` para apagar |
+| Perfil | `recommended` | `MONITORING_PROFILE=minimum\|maximum` |
+| CPU/mem por contenedor y host | activo | `MONITORING_HOST_STATS=0` |
+| Disco por servicio | activo | `MONITORING_VOLUME_EXPORTER=0` |
 
-Un ejemplo alternativo (los extras siguen activos por defecto):
+Aplicar/quitar un perfil o extra **recrea contenedores** (ver Problemas conocidos).
 
-```bash
-MONITORING_PROFILE=maximum bash scripts/02_launch_monitoring.sh
-```
+## Paso 4: verificación
 
-Aplicar o quitar un perfil o un extra **recrea contenedores** (ver [advertencia de pérdida de estado](#problemas-conocidos)).
+1. `http://localhost:9090/targets`: todos los jobs `UP` (prometheus, victoriametrics, otel-collector-apps, otel-collector-self, loki, tempo; + volume-exporter si activo).
+2. `http://localhost:3000`: login con las credenciales de `.env`; carpetas `Corebank` y `stack` provisionadas; datasources con UID fijo.
+3. `docker compose logs otel-collector | grep "Everything is ready"`.
+4. Consultas clave en `:9090`: `up`, `max(otelcol_process_uptime)`, `volume_size_bytes` (solo con el extra activo).
 
-## Paso 4: verificación del despliegue
-
-Por defecto hay **7 contenedores** (los 6 del stack + `volume-exporter`, activo por defecto); con ese extra desactivado (`MONITORING_VOLUME_EXPORTER=0`), **6**:
-
-```bash
-docker compose ps
-# Grafana, Loki, Prometheus, VictoriaMetrics, otel-collector, tempo (+ volume-exporter si el extra está activo)
-```
-
-Comprobaciones, en orden:
-
-1. **Targets de Prometheus en `up`:** abrir `http://localhost:9090/targets` (puerto `PROMETHEUS_PORT`). Todos los jobs deben estar `UP`: `prometheus`, `victoriametrics`, `otel-collector-apps` (`otel-collector:9464`), `otel-collector-self` (`otel-collector:8888`), `loki` y `tempo`. Con el extra `volume-exporter` aparece además el job `volume-exporter` (`volume-exporter:9100`).
-2. **Grafana en su puerto con dashboards provisionados:** abrir `http://localhost:3000` (puerto `GRAFANA_PORT`) y entrar con `GF_SECURITY_ADMIN_USER` / `GF_SECURITY_ADMIN_PASSWORD`. Los dashboards llegan por provisionamiento de archivos con `foldersFromFilesStructure`: las carpetas son `Corebank` (paneles de escritorio) y `stack` (`collector-health`, `infra-health`). Los cinco datasources están provisionados con UID fijo.
-3. **Collector listo:** sus logs deben terminar con el mensaje estándar del collector:
-
-   ```bash
-   docker compose logs otel-collector | grep "Everything is ready"
-   # "Everything is ready. Begin running and processing data."
-   ```
-
-4. **Métricas clave visibles** (consultas en `http://localhost:9090`):
-   - `up` — salud de los jobs scrapeados.
-   - `max(otelcol_process_uptime)` — el proceso del collector corre y acumula tiempo sin reinicios; es la que usa el panel `collector-health`.
-   - `volume_size_bytes` — con el extra `volume-exporter` (activo por defecto; se desactiva con `MONITORING_VOLUME_EXPORTER=0`): tamaño en disco por servicio (`prometheus`, `victoriametrics`, `loki`, `tempo`). Con el extra desactivado la serie no existe, lo que es el comportamiento esperado.
-
-Si alguna señal de la aplicación no aparece, revisar que el proyecto emisor esté conectado a la red externa `monitoring` y apuntando su endpoint OTLP a `otel-collector:4318` (HTTP) o `4317` (gRPC) dentro de la red Docker.
+Si no llega telemetría de una app: que su proyecto esté en la red `monitoring` y apunte a `otel-collector:4318` (HTTP) o `4317` (gRPC).
 
 ## Seguridad de la entrada OTLP (bearer token)
 
-La entrada OTLP del collector (gRPC `4317` y HTTP `4318`) exige un header `Authorization: Bearer <token>`: el autenticador `bearertokenauth` rechaza con 401/403 cualquier envío sin header o con un token inválido. El token vive SOLO en `monitoring/.env` como `OTEL_COLLECTOR_TOKEN` (gitignoreado): lo interpola el compose (`${OTEL_COLLECTOR_TOKEN:?...}`) y se lo pasa al collector como variable de entorno, que la lee de `${env:OTEL_COLLECTOR_TOKEN}` en su config.
-
-Generación (una vez, desde `monitoring/`):
+gRPC `4317` y HTTP `4318` exigen `Authorization: Bearer <token>`; sin header o token inválido → 401/403. El token vive solo en `.env` como `OTEL_COLLECTOR_TOKEN` (gitignoreado); sin él el compose no valida (fail-fast).
 
 ```bash
-printf 'OTEL_COLLECTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+printf 'OTEL_COLLECTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env   # una vez
 ```
 
-Comportamiento sin token: `docker compose` falla en la validación (`error while interpolating ... OTEL_COLLECTOR_TOKEN`) y no levanta nada — fail-fast a propósito.
-
-Los clientes (las aplicaciones que envían telemetría) deben mandar el header; con el SDK de OTel basta la variable de entorno:
-
-```bash
-OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"
-```
-
-El SDK la aplica en gRPC y HTTP por igual (el generador de carga de `loadtest/` la recibe por `compose.real.yml`). Un cliente Docker debe interpolarla desde `.env`: `--env-file .env` en el compose del cliente (ver [loadtest/README.md](loadtest/README.md)).
-
-Rotación: regenerar el token (`printf 'OTEL_COLLECTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env` y borrar la línea anterior del archivo), recrear el collector (`docker compose up -d otel-collector`, que pierde el acumulado de `delta_to_cumulative`, ver abajo) y actualizar el header en las aplicaciones. Durante la ventana entre regeneración y actualización los envíos viejos se rechazan con 401; no hay periodo de gracia con dos tokens.
+Clientes: `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"` (el SDK OTel la aplica en gRPC y HTTP; un cliente Docker la interpola con `--env-file .env`). Rotación: regenerar (sustituyendo la línea), recrear el collector y actualizar clientes; entre regeneración y actualización los envíos viejos se rechazan (sin periodo de gracia).
 
 ## Operación posterior
 
-Los tres scripts de operación **no son intercambiables**: cada uno borra una cantidad distinta de cosas.
-
 | Operación | Comando | Qué se pierde |
 | --- | --- | --- |
-| Redeploy puntual | `bash scripts/03_redeploy_monitoring.sh` | Nada persistente: recrea contenedores con `--force-recreate`, conserva todos los volúmenes. Con argumento, recrea solo esos servicios (`bash scripts/03_redeploy_monitoring.sh otel-collector`). Con `PRUNE_IMAGES=true` limpia además imágenes dangling. |
-| Redeploy tras cambiar config del collector | `bash scripts/03_redeploy_monitoring.sh otel-collector` | El acumulado de `delta_to_cumulative` (vive en la memoria del collector). |
-| Reset de métricas | `bash scripts/04_reset_metrics.sh` | Borra los volúmenes de Prometheus, VictoriaMetrics, Loki y Tempo. **Conserva Grafana** (dashboards, usuarios, configuración). Reinicia además el collector: el acumulador `delta_to_cumulative` vive en su memoria y, si no se recrea, los totales seguirían sumando desde el valor anterior al borrado y los paneles mostrarían cifras viejas. |
-| Reset total | `bash scripts/05_reset_all.sh` (`--si` para saltar la confirmación) | **BORRA todo**: `docker compose down -v` elimina los cinco volúmenes, incluido `grafana-data` (dashboards, usuarios, preferencias, anotaciones). Pide confirmación escribiendo `BORRAR`. Después levanta el stack desde cero: los datasources vuelven con sus UID fijos, pero los dashboards hay que importarlos de nuevo (desde `monitoring/exports/` o el backup disponible). |
+| Redeploy puntual | `bash scripts/03_redeploy_monitoring.sh [servicio]` | Nada persistente (conserva volúmenes). `PRUNE_IMAGES=true` limpia dangling. |
+| Reset de métricas | `bash scripts/04_reset_metrics.sh` | Volúmenes de Prometheus/VM/Loki/Tempo; conserva Grafana. Reinicia el collector (acumulador en memoria). |
+| Reset total | `bash scripts/05_reset_all.sh` (`--si` salta confirmación) | **Todo**, incluido `grafana-data`. Pide escribir `BORRAR`. Dashboards se re-provisionan desde el repo. |
 
-Toda recreación del collector pierde el estado del acumulador de contadores (ver siguiente sección).
-
-Para medir la capacidad con carga real: [loadtest/README.md](loadtest/README.md); veredictos por perfil en [docs/perfiles-capacidad.md](docs/perfiles-capacidad.md).
-
+Toda recreación del collector pierde el acumulado de `delta_to_cumulative`. Medición de capacidad: [loadtest/README.md](loadtest/README.md).
 
 ## Problemas conocidos
 
-- **El collector no tiene shell.** La imagen `otel/opentelemetry-collector-contrib` es distroless: cualquier `docker exec` dentro de `otel-collector` falla. Para diagnosticar, usar `docker compose logs otel-collector` y sus métricas `otelcol_*` (job `otel-collector-self`).
-- **En Git Bash, `MSYS_NO_PATHCONV=1`** al hacer `docker run` con rutas Linux montadas (`-v /a:/b`), porque Git Bash reescribe los argumentos que empiezan por `/`. Con `pwd -W` se obtiene la ruta con letra de unidad que Docker Desktop espera. Ejemplo en [Validación](README.md#validación) del README.
-- **Prometheus recarga las reglas en caliente** con `curl -X POST http://localhost:9090/-/reload` (el servicio arranca con `--web.enable-lifecycle`). Las reglas viven en `config/prometheus-rules.yml`, separadas de `config/prometheus.yml` para poder editarlas sin tocar el scrape. El resto de la configuración de Prometheus sí exige recrear el contenedor.
-- **Regla de `GOMEMLIMIT`: que quede por debajo del 55 % del `mem_limit`** del collector. El `memory_limiter` calcula su tope blando como 75 % duro − 20 % spike (= 55 % del `mem_limit`) y `GOMEMLIMIT` debe actuar antes que ese descarte. Valores en uso: 384m → `192MiB` (minimum), 512m → `256MiB` (recommended/base), 768m → `384MiB` (maximum). Si el montículo vivo superara `GOMEMLIMIT`, subir `GOMEMLIMIT` antes que `mem_limit`.
-- **Aplicar un perfil o un extra RECREA los contenedores** (`up -d` detecta el cambio de definición). Dos consecuencias: se pierde el estado del acumulador `delta_to_cumulative` (vive en la memoria del collector, con `max_stale: 168h` que no sobrevive al reinicio), y los totales acumulados empiezan de cero hasta que las aplicaciones vuelvan a emitir. No hay aviso ni alerta; planificar los cambios de perfil fuera de ventanas de medición.
+- **Collector sin shell** (distroless): `docker exec` falla; diagnosticar con `docker compose logs` y métricas `otelcol_*`.
+- **Git Bash:** `MSYS_NO_PATHCONV=1` en `docker run -v /a:/b` (reescribe rutas); `pwd -W` para la ruta con letra de unidad.
+- **Prometheus recarga reglas en caliente:** `curl -X POST http://localhost:9090/-/reload`; el resto de su config exige recrear.
+- **`GOMEMLIMIT` < 55 % del `mem_limit`** (blando del limiter = 75 % − 20 %). Si el montículo vivo lo supera, subir `GOMEMLIMIT` antes que `mem_limit`.
+- **Recrear pierda el acumulador:** aplicar perfil/extra o recrear el collector vacía `delta_to_cumulative` (`max_stale: 168h` no sobrevive al reinicio); los totales reinician hasta que las apps re-emitan. Sin alerta: planificar fuera de ventanas de medición.
+- **Grafana no baja de 512m** (en reposo usa 344–400 MiB).
+- **Techos de perfil = cifra conservadora de presupuesto**; los picos reales son menores (mídelos en paneles de Recursos antes de ajustar a la baja).
 
-- **Grafana no baja de 512m.** En reposo ya usa 344–400 MiB; cualquier límite menor lo pone al borde del OOM sin tráfico real.
-- **Los techos de los perfiles son la cifra conservadora para pedir presupuesto.** Los picos reales bajo carga son menores; mídelos en los paneles de Recursos del tablero de infraestructura antes de ajustar a la baja.
+## Dashboards: fase 1 y fase 2
+
+- **Fase 1 (default, option apagada):** bind de `monitoring/dashboards/` de este repo; editar JSON → ~30 s, sin repo externo ni token.
+- **Fase 2 (option `dashboards-sync`):** sidecar git-sync sirve el HEAD commiteado cada 30 s; agregar/editar = commit (~1 min), sin deploy. No requiere repo aparte: puede servir desde este repo.
+
+```bash
+# .env (repo agnóstico: este repo o el de dashboards si infra lo crea)
+DASHBOARDS_REPO_URL=https://<gitlab-host>/<grupo>/<repo>.git
+DASHBOARDS_REPO_REF=main
+DASHBOARDS_REPO_TOKEN=<token read_repository>
+MONITORING_DASHBOARDS_SYNC=1 bash scripts/03_redeploy_monitoring.sh grafana
+```
+
+Estructura: `monitoring/dashboards/<carpeta-grafana>/*.json`; el path se ajusta en `config/grafana/provisioning/dashboards-sync.yaml`. Migrar a un repo aparte = cambiar URL + subpath (uids intactos). Import manual de JSON solo como emergencia/backup, con commit de vuelta si se queda. Decisiones y guardrails: [README](README.md#decisiones-de-diseño).
+
 ## Seguridad y exposición de puertos
 
-Principio: **solo se expone al exterior lo que un cliente externo necesita consumir**. Todo lo demás es del host o de la red interna. El punto de control es el firewall del servidor y el gateway (todo inbound bloqueado por defecto); el compose publica al host, no al exterior.
+Solo se expone lo que un cliente externo consume; el control es el firewall + gateway (inbound bloqueado por defecto). El compose publica al host, no al exterior.
 
-| Puerto | Servicio | Expuesto vía gateway | Consumidor |
-| --- | --- | --- | --- |
-| 3000 | Grafana | **Sí** | Usuarios (interfaz de consulta) |
-| 4317 / 4318 | Collector OTLP | **Sí** | Apps que envían telemetría |
-| 9090 | Prometheus | No | Solo host: diagnóstico y rampa de carga |
-| 8428 | VictoriaMetrics | No | Solo host: histórico/debug |
-| 3100 / 3200 | Loki / Tempo | No | Solo red interna `monitoring` |
-| 9100 / 9464 / 8888 | volume-exporter / scrape del collector | No | Solo red interna `monitoring` |
+| Puerto | Expuesto vía gateway | Consumidor |
+| --- | --- | --- |
+| 3000 | Sí | Usuarios (Grafana) |
+| 4317 / 4318 | Sí | Apps (OTLP) |
+| 9090 / 8428 | No | Solo host (diagnóstico/histórico) |
+| 3100 / 3200 / 9100 / 9464 / 8888 | No | Solo red interna |
 
-En la práctica:
-
-- El gateway acepta solo 3000 y 4317/4318 desde fuera, cifra con TLS y exige credenciales antes de reenviar.
-- 9090 y 8428 no se aceptan desde fuera: solo se usan desde el propio servidor.
-- Capa extra opcional: publicar esos dos puertos como `127.0.0.1:9090` y `127.0.0.1:8428` en el compose, para que solo escuchen dentro de la máquina. Así, aunque el firewall se configure mal, nadie de fuera llega (dos capas independientes).
-- Motivo concreto para 9090: Prometheus arranca con `--web.enable-lifecycle`, que habilita `/-/quit`, un endpoint que apaga el proceso con un POST. Si 9090 fuera alcanzable desde la red, cualquiera podría apagar el monitoreo.
-
+El gateway acepta solo 3000 y 4317/4318, con TLS y credenciales. Capa extra opcional: publicar 9090/8428 como `127.0.0.1:…` (solo dentro de la máquina); motivo: `--web.enable-lifecycle` habilita `/-/quit` en Prometheus, que apaga el proceso con un POST si fuera alcanzable desde la red.

@@ -1,0 +1,16 @@
+# Provider de dashboards cuando la option dashboards-sync está activa.
+# Sustituye (montaje encima) al provider local: carga solo el subárbol
+# observability/ del repo sincronizado por el sidecar git-sync.
+# La estructura de carpetas bajo ese path es la estructura de carpetas de Grafana.
+apiVersion: 1
+
+providers:
+  - name: observability-sync
+    folder: ''
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /dashboards-git/repo/monitoring/dashboards
+      foldersFromFilesStructure: true
