@@ -4,7 +4,7 @@ services:
     build:
       context: .
       dockerfile: grafana/Dockerfile
-    image: monitoring-grafana:13.3.0
+    image: monitoring-grafana:13.4.0
     container_name: grafana
     restart: unless-stopped
     cpus: "0.25"
@@ -34,7 +34,7 @@ services:
       - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
 
   loki:
-    image: grafana/loki:3.7.9
+    image: grafana/loki:3.7.11
     container_name: loki
     restart: unless-stopped
     cpus: "0.10"
@@ -56,7 +56,7 @@ services:
 
   # Métricas en vivo: scrapea el endpoint :9464 del collector y replica por remote_write.
   prometheus:
-    image: prom/prometheus:v3.15.1
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     restart: unless-stopped
     cpus: "0.25"
@@ -85,7 +85,7 @@ services:
 
   # Histórico de largo plazo: recibe el remote_write de Prometheus.
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.155.0
+    image: victoriametrics/victoria-metrics:v1.158.0
     container_name: victoriametrics
     restart: unless-stopped
     cpus: "0.10"
@@ -104,7 +104,7 @@ services:
       - monitor
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.164.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: otel-collector
     restart: unless-stopped
     cpus: "0.25"
@@ -139,7 +139,7 @@ services:
       - monitor
 
   tempo:
-    image: grafana/tempo:3.1.1
+    image: grafana/tempo:3.1.2
     container_name: tempo
     restart: unless-stopped
     cpus: "0.25"

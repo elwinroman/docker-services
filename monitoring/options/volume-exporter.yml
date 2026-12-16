@@ -12,7 +12,7 @@ services:
   # Sirve el archivo con un mini servidor busybox nc: alpine:3.20 no trae el applet
   # httpd en su busybox.
   volume-exporter:
-    image: alpine:3.20
+    image: alpine:3.25
     container_name: volume-exporter
     restart: unless-stopped
     cpus: "0.10"

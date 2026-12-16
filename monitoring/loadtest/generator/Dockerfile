@@ -1,5 +1,5 @@
 # Imagen mínima para el generador de carga de la prueba aislada.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 

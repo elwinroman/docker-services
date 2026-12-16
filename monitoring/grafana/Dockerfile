@@ -19,7 +19,7 @@
 # Cada COPY va a su propio destino: con varias carpetas como origen, Docker copia
 # el CONTENIDO de cada una en el destino y los plugins se pisarían entre sí.
 
-FROM grafana/grafana:13.3.0
+FROM grafana/grafana:13.4.0
 
 USER root
 
