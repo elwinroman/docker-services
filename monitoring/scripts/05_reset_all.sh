@@ -47,14 +47,16 @@ if [ "${1:-}" != "--si" ]; then
 fi
 
 echo ">>> Deteniendo servicios y eliminando volumenes..."
-docker compose down -v
+# Sin COMPOSE_FILES, compose no conoce los overrides y deja fuera al
+# volume-exporter (que monta los 4 volumenes) -> volume rm falla por "in use".
+docker compose $COMPOSE_FILES down -v
 
 echo ">>> Levantando el stack desde cero..."
 docker compose $COMPOSE_FILES up -d
 
 echo ">>> Esperando a que los servicios respondan..."
 for intento in $(seq 1 30); do
-  if curl -fsS -m 2 http://localhost:5000/api/health >/dev/null 2>&1; then
+  if curl -fsS -m 2 http://localhost:${GRAFANA_PORT:-3000}/api/health >/dev/null 2>&1; then
     echo "Grafana responde."
     break
   fi
