@@ -1,10 +1,8 @@
 # Núcleo del collector: telemetría de las aplicaciones. Portable a propósito:
 # nada dependiente del host; las métricas de host viven en otel-collector-host.yml.
 
-# Autenticación de la entrada OTLP: sin header "Authorization: Bearer <token>"
-# válido se rechaza la recepción (401/403). El token NO vive aquí: lo interpola
-# compose desde monitoring/.env (OTEL_COLLECTOR_TOKEN) y lo recibe el collector
-# como variable de entorno.
+# Entrada OTLP autenticada: el token llega por entorno desde monitoring/.env y
+# sin header válido se rechaza (401/403).
 extensions:
   bearertokenauth:
     token: "${env:OTEL_COLLECTOR_TOKEN}"
@@ -27,8 +25,8 @@ processors:
     # Porcentajes, no MiB fijos: el limiter lee el cgroup y se ajusta solo si cambia mem_limit.
     limit_percentage: 75
     spike_limit_percentage: 20
-  # Borra service.instance.id SOLO en métricas: Prometheus deriva el label
-  # instance de él y agrega una serie por PC. Trazas y logs lo conservan.
+  # Borra service.instance.id: Prometheus deriva el label instance de él y
+  # agregaría una serie por PC. Trazas y logs lo conservan.
   transform/metricas:
     error_mode: ignore
     metric_statements:
@@ -39,53 +37,57 @@ processors:
   # Repara los contadores que se reinician con el proceso de escritorio:
   # acumulado -> incrementos -> acumulado estable que vive en el collector.
   cumulative_to_delta:
-    # max_staleness 1h expira las series inactivas. Este processor NO soporta
-    # max_streams: su estado se acota por inactividad, no por conteo.
+    # Expira series inactivas; este processor no soporta max_streams: su estado
+    # se acota por inactividad.
     max_staleness: 1h
     include:
       match_type: strict
+      # db.client.operation.duration queda fuera a propósito: duplica a
+      # core.data_access.sp.duration. strict no admite comodines; los gauge nunca entran.
       metrics:
         - core.data_access.sp.duration
-        # db.client.operation.duration quedó fuera: medía la misma llamada SQL que la
-        # de arriba y desde 2.0.0 la del SDK lleva código de error, la de los paneles.
-        # Una por una: strict no admite comodines, y solo se listan las familias de
-        # CoreBank para no gastar entradas de max_streams. Los gauge nunca entran.
         - core.ui_event.count
-        # Duración del trabajo de cada gesto; mismas etiquetas que el contador,
-        # así que no añade combinaciones nuevas.
         - core.ui_event.duration
-        # Errores de la aplicación, sin etiquetas de negocio: apenas gasta max_streams.
         - core.error.count
-        # Operaciones de negocio desde la interfaz; sin esto el acumulado se
-        # reinicia en cada apertura de la aplicación de escritorio.
+        # Sin esto el acumulado se reinicia en cada apertura de la aplicación.
         - core.ui_operation.duration
   delta_to_cumulative:
-    # El acumulado vive aquí, no en la app: un escritorio pasa días cerrado y un
-    # max_stale corto descartaría el total entre sesiones.
+    # El acumulado vive aquí: un escritorio pasa días cerrado y un max_stale
+    # corto descartaría el total entre sesiones.
     max_stale: 168h
-    # Cubre la unión de cardinalidad UI (~2900) + SP (~2000); el desborde descarta en silencio.
+    # Cubre UI (~2900) + SP (~2000); el desborde descarta en silencio.
     max_streams: 15000
+
+connectors:
+  # Criterio de origen, no de nombre de métrica: db.client.operation.duration lo
+  # emiten los dos SDK y solo deployment.type los distingue.
+  routing/metricas:
+    error_mode: ignore
+    default_pipelines: [metrics/web]
+    table:
+      - context: resource
+        condition: resource.attributes["deployment.type"] == "desktop"
+        pipelines: [metrics/desktop]
 
 exporters:
   prometheus:
     endpoint: 0.0.0.0:9464
-    # Lista explícita a propósito: con "*" entraban etiquetas de identidad por
-    # máquina y el volumen de series se multiplicaba por cada PC.
-    # Sustituye a resource_to_telemetry_conversion, deprecado en 0.164.
+    # Lista explícita: con "*" entraban etiquetas por máquina y las series se
+    # multiplicaban por cada PC.
     resource_constant_labels:
       included:
         - "service.name"
         - "service.version"
         - "deployment.environment*"
-        # docker_stats pone el nombre del contenedor como resource attribute; sin
-        # esto todos los contenedores colapsan en una sola serie sin nombre.
+        # docker_stats trae el contenedor como resource attribute; sin esto todos
+        # los contenedores colapsan en una serie sin nombre.
         - "container.name"
+        - "service.instance.id"
   otlp_grpc/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
-    # Batching a nivel de exporter (sustituye al batch processor, deprecated en 0.167):
-    # mismos 5 s / 1024 ítems que tenía el processor.
+    # Batching en el exporter (sustituye al batch processor, deprecado en 0.167).
     sending_queue:
       enabled: true
       batch:
@@ -102,10 +104,8 @@ exporters:
         max_size: 8192
 
 service:
-  # Extensiones activas: el autenticador de la entrada OTLP.
   extensions: [bearertokenauth]
-  # Telemetría propia en :8888; sin level: detailed no existen las métricas
-  # otelcol_* que alimentan el panel del collector.
+  # Sin level: detailed no existen las métricas otelcol_* del panel del collector.
   telemetry:
     metrics:
       level: detailed
@@ -116,21 +116,26 @@ service:
                 host: 0.0.0.0
                 port: 8888
   pipelines:
-    # memory_limiter primero en todos los pipelines; el batching vive en los exporters push (sending_queue.batch).
-    # Apps -> OTLP -> Loki.
+    # memory_limiter primero en todos; el batching vive en los exporters push.
     logs:
       receivers: [otlp]
       processors: [memory_limiter]
       exporters: [otlp_http/loki]
-    # Apps -> OTLP -> reparación de contadores -> endpoint :9464 -> Prometheus scrape.
-    metrics/apps:
+    metrics/ingest:
       receivers: [otlp]
-      processors: [memory_limiter, transform/metricas, cumulative_to_delta, delta_to_cumulative]
+      processors: [memory_limiter]
+      exporters: [routing/metricas]
+    # Colapsa la identidad por PC y repara contadores; el estado (streams) solo aquí.
+    metrics/desktop:
+      receivers: [routing/metricas]
+      processors: [transform/metricas, cumulative_to_delta, delta_to_cumulative]
       exporters: [prometheus]
-    # Apps -> OTLP -> Tempo.
+    # Sin estado: conserva service.instance.id y cumulative nativo.
+    metrics/web:
+      receivers: [routing/metricas]
+      exporters: [prometheus]
     traces:
       receivers: [otlp]
       processors: [memory_limiter]
       exporters:
         - otlp_grpc/tempo
-    

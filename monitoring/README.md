@@ -183,6 +183,14 @@ Se define en `compose.yml` y `config/tempo.yml`, y persiste en `tempo-data:/var/
 
 ## Decisiones de diseño
 
+### Métricas: separación desktop y web (routing connector)
+
+- **Criterio de origen:** el atributo de recurso `deployment.type`. El SDK de escritorio emite `desktop` (WinForms 2.1.1) y el de servidor `web` (Web 1.3.1). `routing/metricas` (contexto `resource`, una decisión por lote) manda a `metrics/desktop` lo que lo declara y a `metrics/web` (default) el resto.
+- **Por qué no el nombre de métrica:** `db.client.operation.duration` es nombre estándar de OTel y lo emiten los dos (SqlClient del SDK de escritorio y de una API). Además los atributos de recurso son por **lote**: un `where` por nombre se llevaría la instancia de las métricas web del mismo lote. El connector separa lotes completos por emisor.
+- `metrics/desktop`: `transform/metricas` borra `service.instance.id` sin condición y corre el par `cumulative_to_delta → delta_to_cumulative` con su `include` de familias (ahí sí por nombre: `db.client.operation.duration` queda fuera porque duplica a `core.data_access.sp.duration`). Estado y `max_streams` (15000) solo en este pipeline.
+- `metrics/web`: sin transform y sin par delta; `service.instance.id` se promociona a label (`resource_constant_labels.included`) y el collector no acumula estado: reiniciarlo no pierde totales.
+- **Emitir el marcador:** un emisor que no declare `deployment.type` cae en `metrics/web`. Toda aplicación que use el SDK lo declara por construcción (`ConfigureResourceBuilder` / `BuildResource`).
+
 ### Dashboards: fuente de verdad y fases
 
 - **Fuente de verdad: este repo**, carpeta propia `monitoring/dashboards/{stack,corebank}/`. Los uids son la identidad: inmutables tras creados; Grafana reconcilia por uid (mover de repo no duplica ni rompe enlaces).
