@@ -32,7 +32,7 @@ processors:
     metric_statements:
       - context: resource
         statements:
-          - delete_key(attributes, "service.instance.id")
+          - delete_key(resource.attributes, "service.instance.id")
 
   # Repara los contadores que se reinician con el proceso de escritorio:
   # acumulado -> incrementos -> acumulado estable que vive en el collector.
