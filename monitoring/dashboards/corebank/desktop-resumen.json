@@ -269,98 +269,6 @@
           }
         }
       },
-      "panel-5": {
-        "kind": "Panel",
-        "spec": {
-          "id": 5,
-          "title": "Ejecuciones sobre 100 ms (%)",
-          "description": "Proporción de ejecuciones que superan 100 ms. Umbral fijo para comparar entre periodos. Solo se miden comandos cuyo nombre de procedimiento se resolvió: el SQL ad-hoc y los lotes con varios procedimientos quedan fuera.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "1 - (\n  sum(\n    increase(\n      core_data_access_sp_duration_seconds_bucket{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\",le=\"0.1\"\n      }[$__range]\n    )\n  ) / sum(\n    increase(\n      core_data_access_sp_duration_seconds_count{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\",db_stored_procedure_name!=\"\"\n      }[$__range]\n    )\n  )\n)",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "colorMode": "value",
-                "graphMode": "area",
-                "justifyMode": "auto",
-                "orientation": "auto",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
-                },
-                "showPercentChange": false,
-                "textMode": "value",
-                "wideLayout": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "percentunit",
-                  "decimals": 1,
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "color": "green",
-                        "value": null
-                      },
-                      {
-                        "color": "yellow",
-                        "value": 0.12
-                      },
-                      {
-                        "color": "red",
-                        "value": 0.15
-                      }
-                    ]
-                  },
-                  "min": 0,
-                  "max": 1
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
       "panel-7": {
         "kind": "Panel",
         "spec": {
@@ -981,81 +889,6 @@
           }
         }
       },
-      "panel-23": {
-        "kind": "Panel",
-        "spec": {
-          "id": 23,
-          "title": "TPS de interfaz",
-          "description": "Eventos de interfaz por segundo: el ritmo de uso de la aplicación.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "PBFA97CFB590B2093"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "expr": "(\n  sum(\n    increase(\n      core_ui_event_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  ) / $__range_s\n)",
-                        "legendFormat": "__auto",
-                        "instant": true,
-                        "range": false,
-                        "format": "table"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "13.3.0",
-            "spec": {
-              "options": {
-                "colorMode": "none",
-                "graphMode": "none",
-                "justifyMode": "auto",
-                "orientation": "auto",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
-                },
-                "showPercentChange": false,
-                "textMode": "value",
-                "wideLayout": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "ops",
-                  "decimals": 3,
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
       "panel-27": {
         "kind": "Panel",
         "spec": {
@@ -1080,12 +913,12 @@
                       "group": "loki",
                       "version": "v0",
                       "datasource": {
-                        "name": "P8E80F9AEF21F6940"
+                        "name": "PBFA97CFB590B2093"
                       },
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "sum(\n  count_over_time(\n    {\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n    } | severity_text=\"Error\" [$__range]\n  )\n)",
+                        "expr": "(\n  sum(\n    increase(\n      core_error_count_total{\n        service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n      }[$__range]\n    )\n  ) or vector(\n    0\n  )\n) / sum(\n  increase(\n    core_ui_event_count_total{\n      service_name=\"SolIntEls\",deployment_environment=~\"$environment\"\n    }[$__range]\n  )\n)",
                         "queryType": "instant"
                       }
                     },
@@ -1121,8 +954,8 @@
               },
               "fieldConfig": {
                 "defaults": {
-                  "unit": "short",
-                  "decimals": 0,
+                  "unit": "percentunit",
+                  "decimals": 2,
                   "color": {
                     "mode": "thresholds"
                   },
@@ -1135,11 +968,11 @@
                       },
                       {
                         "color": "yellow",
-                        "value": 1
+                        "value": 0.01
                       },
                       {
                         "color": "red",
-                        "value": 10
+                        "value": 0.05
                       }
                     ]
                   }
@@ -1226,8 +1059,8 @@
         "kind": "Panel",
         "spec": {
           "id": 30,
-          "title": "Eventos y controles más lentos",
-          "description": "Los diez eventos con el p90 más alto, con cuántas veces ocurrieron. La columna se lee formulario.control.evento, y solo formulario.evento cuando el evento no tiene control: abrir o cerrar un formulario compite en el mismo ranking. La duración incluye las acciones hijas que el evento dispara. Con pocas pulsaciones el percentil interpola dentro del tramo: mire la columna Pulsaciones antes de dar por hecho el número.",
+          "title": "Eventos y controles con mayor duración",
+          "description": "Los diez eventos con el p90 más alto, con cuántas veces ocurrieron. La columna se lee formulario.control.evento, y solo formulario.evento cuando el evento no tiene control: abrir o cerrar un formulario compite en el mismo ranking. La duración incluye las acciones hijas que el evento dispara, así que un evento que mantiene el formulario abierto puede encabezar la lista sin ser lento. Con pocas pulsaciones el percentil interpola dentro del tramo: mire la columna Pulsaciones antes de dar por hecho el número.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1449,7 +1282,7 @@
             "spec": {
               "x": 0,
               "y": 0,
-              "width": 6,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
@@ -1460,9 +1293,9 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 6,
+              "x": 8,
               "y": 0,
-              "width": 6,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
@@ -1473,9 +1306,9 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 12,
-              "y": 0,
-              "width": 6,
+              "x": 0,
+              "y": 3,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
@@ -1486,9 +1319,9 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 18,
-              "y": 0,
-              "width": 6,
+              "x": 8,
+              "y": 3,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
@@ -1499,22 +1332,9 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 0,
-              "y": 3,
-              "width": 6,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-23"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 6,
-              "y": 3,
-              "width": 6,
+              "x": 16,
+              "y": 0,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
@@ -1525,26 +1345,13 @@
           {
             "kind": "GridLayoutItem",
             "spec": {
-              "x": 12,
+              "x": 16,
               "y": 3,
-              "width": 6,
+              "width": 8,
               "height": 3,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-4"
-              }
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "x": 18,
-              "y": 3,
-              "width": 6,
-              "height": 3,
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-5"
               }
             }
           },
@@ -1635,8 +1442,10 @@
     "preload": false,
     "tags": [
       "observability",
-      "desktop",
-      "corebank"
+      "corebank",
+      "overview",
+      "events",
+      "sql"
     ],
     "timeSettings": {
       "timezone": "browser",

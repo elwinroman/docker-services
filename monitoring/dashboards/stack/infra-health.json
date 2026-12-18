@@ -375,7 +375,8 @@
                 "tooltip": {
                   "mode": "multi",
                   "sort": "desc"
-                }
+                },
+                "noValue": "Requiere MONITORING_HOST_STATS=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -444,7 +445,8 @@
                 "tooltip": {
                   "mode": "multi",
                   "sort": "desc"
-                }
+                },
+                "noValue": "Requiere MONITORING_HOST_STATS=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -635,7 +637,8 @@
                 "tooltip": {
                   "mode": "multi",
                   "sort": "desc"
-                }
+                },
+                "noValue": "Requiere MONITORING_HOST_STATS=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -705,7 +708,8 @@
                 "tooltip": {
                   "mode": "multi",
                   "sort": "desc"
-                }
+                },
+                "noValue": "Requiere MONITORING_HOST_STATS=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -849,7 +853,8 @@
                 "tooltip": {
                   "mode": "single",
                   "sort": "none"
-                }
+                },
+                "noValue": "Requiere MONITORING_VOLUME_EXPORTER=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -947,7 +952,8 @@
                 "tooltip": {
                   "mode": "single",
                   "sort": "none"
-                }
+                },
+                "noValue": "Requiere MONITORING_HOST_STATS=1"
               },
               "fieldConfig": {
                 "defaults": {
@@ -2376,7 +2382,7 @@
             "kind": "RowsLayoutRow",
             "spec": {
               "title": "Recursos",
-              "collapse": false,
+              "collapse": true,
               "layout": {
                 "kind": "GridLayout",
                 "spec": {
@@ -2442,7 +2448,7 @@
             "kind": "RowsLayoutRow",
             "spec": {
               "title": "Disco",
-              "collapse": false,
+              "collapse": true,
               "layout": {
                 "kind": "GridLayout",
                 "spec": {
@@ -2486,7 +2492,7 @@
     "preload": false,
     "tags": [
       "observability",
-      "infraestructura"
+      "infra"
     ],
     "timeSettings": {
       "timezone": "browser",

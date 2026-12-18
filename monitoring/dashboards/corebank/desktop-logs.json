@@ -119,7 +119,8 @@
     "preload": false,
     "tags": [
       "observability",
-      "desktop"
+      "corebank",
+      "logs"
     ],
     "timeSettings": {
       "timezone": "browser",

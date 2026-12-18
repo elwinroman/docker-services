@@ -1513,8 +1513,8 @@
     "preload": false,
     "tags": [
       "observability",
-      "desktop",
-      "corebank"
+      "corebank",
+      "events"
     ],
     "timeSettings": {
       "timezone": "browser",

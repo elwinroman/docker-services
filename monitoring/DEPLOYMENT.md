@@ -95,6 +95,14 @@ Toda recreación del collector pierde el acumulado de `delta_to_cumulative`. Med
 
 ## Dashboards: fase 1 y fase 2
 
+**Dependencia de paneles a options.** En `infra-health`, las filas «Recursos» y «Disco» nacen colapsadas y sus paneles muestran el option que los alimenta cuando no hay datos:
+
+| Paneles | Métrica | Option |
+| --- | --- | --- |
+| CPU/Memoria por contenedor, CPU/Memoria/Disco del host | `container_*`, `system_*` | `MONITORING_HOST_STATS=1` |
+| Disco por servicio | `volume_size_bytes` | `MONITORING_VOLUME_EXPORTER=1` |
+
+
 - **Fase 1 (default, option apagada):** bind de `monitoring/dashboards/` de este repo; editar JSON → ~30 s, sin repo externo ni token.
 - **Fase 2 (option `dashboards-sync`):** sidecar git-sync sirve el HEAD commiteado cada 30 s; agregar/editar = commit (~1 min), sin deploy. No requiere repo aparte: puede servir desde este repo.
 

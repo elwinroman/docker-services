@@ -621,8 +621,8 @@
     "preload": false,
     "tags": [
       "observability",
-      "desktop",
-      "corebank"
+      "corebank",
+      "sql"
     ],
     "timeSettings": {
       "timezone": "browser",

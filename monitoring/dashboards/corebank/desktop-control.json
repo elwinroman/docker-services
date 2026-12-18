@@ -9,7 +9,9 @@
   "spec": {
     "title": "Corebank · Un control en detalle",
     "tags": [
-      "corebank"
+      "observability",
+      "corebank",
+      "events"
     ],
     "editable": true,
     "cursorSync": "Off",
@@ -913,7 +915,7 @@
         "spec": {
           "id": 8,
           "title": "Dispersión p90/p50",
-          "description": "Cuánto se aleja el p90 del p50. Cerca de 1 significa que el control tarda siempre lo mismo; muy por encima, que a veces se atasca, y eso pide investigar el caso lento en lugar de optimizar.",
+          "description": "Cuánto se aleja el p90 del p50. Cerca de 1 significa que el control tarda siempre lo mismo; muy por encima, que a veces se atasca, y eso pide investigar el caso de mayor duración en lugar de optimizar.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

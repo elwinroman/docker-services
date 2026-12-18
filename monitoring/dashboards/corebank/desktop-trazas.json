@@ -36,7 +36,7 @@
         "spec": {
           "id": 26,
           "title": "Duración de cada evento y control",
-          "description": "Un punto por evento del formulario, con su momento y lo que duró. Los puntos altos son los lentos. Un punto sin nombre de traza corresponde a una ejecución que se cortó antes de terminar.",
+          "description": "Un punto por evento del formulario, con su momento y lo que duró. Los puntos altos son los de mayor duración; un evento que mantiene el formulario abierto puede estar alto sin ser lento. Un punto sin nombre de traza corresponde a una ejecución que se cortó antes de terminar.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -475,8 +475,8 @@
     "preload": false,
     "tags": [
       "observability",
-      "desktop",
-      "corebank"
+      "corebank",
+      "traces"
     ],
     "timeSettings": {
       "timezone": "browser",

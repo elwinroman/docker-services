@@ -1526,8 +1526,8 @@
     "preload": false,
     "tags": [
       "observability",
-      "winforms",
-      "corebank"
+      "corebank",
+      "sql"
     ],
     "timeSettings": {
       "timezone": "browser",
